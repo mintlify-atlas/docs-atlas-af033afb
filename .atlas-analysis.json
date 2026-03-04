@@ -1,0 +1,75 @@
+{
+  "projectType": "framework",
+  "projectName": "Patron MVC",
+  "projectDescription": "A lightweight PHP MVC framework for building web applications with clean architecture patterns",
+  "theme": "palm",
+  "primaryColor": "#7C3AED",
+  "lightColor": "#A78BFA",
+  "darkColor": "#5B21B6",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "installation",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/mvc-architecture",
+              "concepts/routing",
+              "concepts/controllers",
+              "concepts/models",
+              "concepts/views"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/first-app",
+              "guides/database-setup",
+              "guides/routing-patterns",
+              "guides/best-practices"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Core Classes",
+            "pages": [
+              "api/router",
+              "api/database",
+              "api/controller",
+              "api/model"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Lightweight MVC architecture",
+    "Pattern-based routing with regex support",
+    "Database abstraction with PDO and singleton pattern",
+    "PSR-4 autoloading",
+    "Simple controller and model structure"
+  ],
+  "publicApiSurface": [
+    "Core\\Router",
+    "Core\\Router::handleRequest()",
+    "DB\\Database",
+    "DB\\Database::getInstance()",
+    "DB\\Database::query()",
+    "App\\Controllers\\TaskController",
+    "App\\Models\\Task"
+  ]
+}
