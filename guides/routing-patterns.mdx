@@ -1,0 +1,423 @@
+---
+title: Routing patterns
+description: Master advanced routing with regex patterns, parameter capture, and dynamic URL matching
+---
+
+Patron MVC uses a powerful regex-based routing system that allows you to define flexible URL patterns and capture dynamic parameters from URLs.
+
+## How routing works
+
+The Router class matches incoming URLs against route patterns defined in `config/routes.php`.
+
+### The Router class
+
+Here's how Patron MVC handles routing under the hood:
+
+```php core/Router.php
+<?php
+
+namespace Core;
+
+class Router
+{
+  private $routes;
+
+  public function __construct($routes)
+  {
+    $this->routes = $routes;
+  }
+
+  public function handleRequest($requestUri)
+  {
+    // Clean and normalize the URI
+    $uri = strtok($requestUri, '?');
+    $uri = trim($uri, '/');
+
+    // Iterate over defined routes
+    foreach ($this->routes as $pattern => $route) {
+      if (preg_match("#^{$pattern}$#", $uri, $matches)) {
+        $controllerName = $route['controller'];
+        $actionName = $route['action'];
+        $params = array_slice($matches, 1); // Get captured parameters
+
+        // Create controller instance and call the method
+        $controllerClass = "App\\Controllers\\$controllerName";
+        $controller = new $controllerClass();
+        call_user_func_array([$controller, $actionName], $params);
+        return;
+      }
+    }
+
+    // If no route matches, return 404
+    http_response_code(404);
+    echo "404 - Page not found";
+  }
+}
+```
+
+<Note>
+  The router uses `preg_match()` to test each pattern, so you can use full regex syntax in your route definitions.
+</Note>
+
+## Basic route patterns
+
+Routes are defined as an associative array in `config/routes.php`:
+
+```php config/routes.php
+<?php
+
+return [
+  '' => [
+    'controller' => 'TaskController',
+    'action' => 'index'
+  ],
+  'tasks/create' => [
+    'controller' => 'TaskController',
+    'action' => 'create'
+  ]
+];
+```
+
+Each route maps a URL pattern to a controller and action method.
+
+## Parameter capture
+
+Use regex capture groups to extract parameters from URLs.
+
+### Single numeric parameter
+
+Capture a numeric ID from the URL:
+
+```php
+'tasks/edit/([0-9]+)' => [
+  'controller' => 'TaskController',
+  'action' => 'edit'
+]
+```
+
+The captured value is passed to the controller method:
+
+```php
+public function edit($id)
+{
+  // $id contains the captured value
+  $task = Task::find($id);
+  // ...
+}
+```
+
+<Tip>
+  The pattern `([0-9]+)` matches one or more digits. This prevents non-numeric values from matching the route.
+</Tip>
+
+### Alphanumeric parameters
+
+Capture slugs or usernames:
+
+```php
+'users/([a-zA-Z0-9_-]+)' => [
+  'controller' => 'UserController',
+  'action' => 'show'
+]
+```
+
+This matches URLs like:
+- `/users/john_doe`
+- `/users/jane-smith`
+- `/users/user123`
+
+### Multiple parameters
+
+Capture multiple values from a single URL:
+
+```php
+'posts/([0-9]+)/comments/([0-9]+)' => [
+  'controller' => 'CommentController',
+  'action' => 'show'
+]
+```
+
+Parameters are passed to the controller in order:
+
+```php
+public function show($postId, $commentId)
+{
+  $post = Post::find($postId);
+  $comment = Comment::find($commentId);
+  // ...
+}
+```
+
+## Advanced patterns
+
+### Optional parameters
+
+Make parameters optional using the `?` quantifier:
+
+```php
+'search/([a-zA-Z0-9]*)/page/([0-9]+)?' => [
+  'controller' => 'SearchController',
+  'action' => 'search'
+]
+```
+
+This matches:
+- `/search//page/` - Empty query, no page
+- `/search/laptop/page/` - Query without page
+- `/search/laptop/page/2` - Query with page
+
+Handle optional parameters in your controller:
+
+```php
+public function search($query = '', $page = 1)
+{
+  $query = $query ?: '';
+  $page = $page ?: 1;
+  // ...
+}
+```
+
+### Named patterns
+
+Create reusable regex patterns for consistency:
+
+```php
+<?php
+
+// Define common patterns
+$patterns = [
+  'id' => '[0-9]+',
+  'slug' => '[a-zA-Z0-9_-]+',
+  'uuid' => '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'
+];
+
+return [
+  "products/({$patterns['slug']})" => [
+    'controller' => 'ProductController',
+    'action' => 'show'
+  ],
+  "orders/({$patterns['uuid']})" => [
+    'controller' => 'OrderController',
+    'action' => 'show'
+  ]
+];
+```
+
+### Date patterns
+
+Capture dates from URLs:
+
+```php
+'blog/(\d{4})/(\d{2})/(\d{2})/([a-zA-Z0-9_-]+)' => [
+  'controller' => 'BlogController',
+  'action' => 'showPost'
+]
+```
+
+This matches URLs like `/blog/2026/03/04/my-first-post`:
+
+```php
+public function showPost($year, $month, $day, $slug)
+{
+  $date = "$year-$month-$day";
+  $post = Post::findByDateAndSlug($date, $slug);
+  // ...
+}
+```
+
+<Warning>
+  This pattern doesn't validate date logic (like February 30th). Add validation in your controller.
+</Warning>
+
+## Route ordering
+
+Routes are matched in the order they're defined. Place more specific routes before generic ones:
+
+```php
+return [
+  // Specific routes first
+  'tasks/recent' => [
+    'controller' => 'TaskController',
+    'action' => 'recent'
+  ],
+  
+  // Generic patterns last
+  'tasks/([0-9]+)' => [
+    'controller' => 'TaskController',
+    'action' => 'show'
+  ]
+];
+```
+
+<Note>
+  If you put the generic pattern first, it would never reach the specific `tasks/recent` route because the router stops at the first match.
+</Note>
+
+## Common routing patterns
+
+Here's a collection of useful route patterns for various scenarios:
+
+<CodeGroup>
+
+```php RESTful resources
+return [
+  'tasks' => [
+    'controller' => 'TaskController',
+    'action' => 'index'
+  ],
+  'tasks/create' => [
+    'controller' => 'TaskController',
+    'action' => 'create'
+  ],
+  'tasks/([0-9]+)' => [
+    'controller' => 'TaskController',
+    'action' => 'show'
+  ],
+  'tasks/([0-9]+)/edit' => [
+    'controller' => 'TaskController',
+    'action' => 'edit'
+  ],
+  'tasks/([0-9]+)/delete' => [
+    'controller' => 'TaskController',
+    'action' => 'delete'
+  ]
+];
+```
+
+```php Nested resources
+return [
+  'projects/([0-9]+)/tasks' => [
+    'controller' => 'TaskController',
+    'action' => 'index'
+  ],
+  'projects/([0-9]+)/tasks/([0-9]+)' => [
+    'controller' => 'TaskController',
+    'action' => 'show'
+  ]
+];
+```
+
+```php API versioning
+return [
+  'api/v1/tasks' => [
+    'controller' => 'Api\\V1\\TaskController',
+    'action' => 'index'
+  ],
+  'api/v2/tasks' => [
+    'controller' => 'Api\\V2\\TaskController',
+    'action' => 'index'
+  ]
+];
+```
+
+```php Wildcard routes
+return [
+  'docs/(.*)' => [
+    'controller' => 'DocsController',
+    'action' => 'show'
+  ]
+];
+```
+
+</CodeGroup>
+
+## Handling query strings
+
+The router automatically strips query strings before matching:
+
+```php
+// core/Router.php
+$uri = strtok($requestUri, '?'); // Removes everything after '?'
+```
+
+Access query parameters using `$_GET` in your controller:
+
+```php
+public function search($query)
+{
+  $page = $_GET['page'] ?? 1;
+  $sort = $_GET['sort'] ?? 'created_at';
+  
+  $results = Task::search($query, $page, $sort);
+  // ...
+}
+```
+
+Example URL: `/search/laptop?page=2&sort=price`
+
+## Debugging routes
+
+Add debugging output to see which route matches:
+
+```php
+public function handleRequest($requestUri)
+{
+  $uri = strtok($requestUri, '?');
+  $uri = trim($uri, '/');
+  
+  foreach ($this->routes as $pattern => $route) {
+    // Debug output
+    error_log("Testing pattern: $pattern against URI: $uri");
+    
+    if (preg_match("#^{$pattern}$#", $uri, $matches)) {
+      error_log("Matched! Parameters: " . json_encode(array_slice($matches, 1)));
+      // ...
+    }
+  }
+}
+```
+
+<Tip>
+  Use your error log (`tail -f /var/log/php_errors.log`) to see which patterns are being tested and which one matches.
+</Tip>
+
+## Route testing
+
+Test your route patterns using a simple PHP script:
+
+```php test_routes.php
+<?php
+
+$routes = require 'config/routes.php';
+$testUrls = [
+  '',
+  'tasks/create',
+  'tasks/edit/123',
+  'tasks/delete/456',
+  'invalid/route'
+];
+
+foreach ($testUrls as $url) {
+  $matched = false;
+  foreach ($routes as $pattern => $route) {
+    if (preg_match("#^{$pattern}$#", $url, $matches)) {
+      echo "URL: /$url\n";
+      echo "  Pattern: $pattern\n";
+      echo "  Controller: {$route['controller']}\n";
+      echo "  Action: {$route['action']}\n";
+      echo "  Params: " . json_encode(array_slice($matches, 1)) . "\n\n";
+      $matched = true;
+      break;
+    }
+  }
+  if (!$matched) {
+    echo "URL: /$url - NO MATCH\n\n";
+  }
+}
+```
+
+Run it with:
+
+```bash
+php test_routes.php
+```
+
+## Next steps
+
+<Card title="First app" icon="code" href="/guides/first-app">
+  Build a complete CRUD application using these routing patterns
+</Card>
+
+<Card title="Best practices" icon="shield-check" href="/guides/best-practices">
+  Learn about input validation and secure parameter handling
+</Card>

@@ -1,0 +1,349 @@
+---
+title: Installation
+description: Install and configure Patron MVC on your local development environment
+---
+
+## Prerequisites
+
+Before installing Patron MVC, ensure you have the following installed on your system:
+
+<CardGroup cols={2}>
+  <Card title="PHP 7.4+" icon="php">
+    Patron MVC requires PHP version 7.4 or higher
+  </Card>
+  
+  <Card title="Composer" icon="box">
+    Dependency manager for PHP packages
+  </Card>
+  
+  <Card title="SQLite" icon="database">
+    Lightweight database (usually included with PHP)
+  </Card>
+  
+  <Card title="Web Server" icon="server">
+    Apache, Nginx, or PHP's built-in server
+  </Card>
+</CardGroup>
+
+<Accordion title="Check your PHP version">
+  Run this command in your terminal to verify your PHP installation:
+  
+  ```bash
+  php -v
+  ```
+  
+  You should see output similar to:
+  ```
+  PHP 8.1.0 (cli) (built: Nov 25 2021 10:00:00)
+  ```
+</Accordion>
+
+<Accordion title="Check Composer installation">
+  Verify Composer is installed:
+  
+  ```bash
+  composer --version
+  ```
+  
+  If Composer isn't installed, visit [getcomposer.org](https://getcomposer.org/) for installation instructions.
+</Accordion>
+
+## Installation steps
+
+<Steps>
+  <Step title="Clone the repository">
+    Clone the Patron MVC repository to your local machine:
+    
+    ```bash
+    git clone https://github.com/ngarcia-dev/patron-mvc.git
+    cd patron-mvc
+    ```
+    
+    <Tip>
+    You can also download the repository as a ZIP file from GitHub if you prefer not to use Git.
+    </Tip>
+  </Step>
+  
+  <Step title="Install dependencies">
+    Use Composer to install the required dependencies and generate the autoloader:
+    
+    ```bash
+    composer install
+    ```
+    
+    This command will:
+    - Install any required packages (currently none required)
+    - Generate the PSR-4 autoloader based on `composer.json`
+    - Create the `vendor/` directory
+    
+    <Note>
+    The `vendor/autoload.php` file is essential for the framework to work. Make sure this step completes successfully.
+    </Note>
+  </Step>
+  
+  <Step title="Set up the database">
+    The framework uses SQLite by default. The database file is created automatically at `db/tasks.db` when you first run the application.
+    
+    Make sure the `db/` directory is writable:
+    
+    ```bash
+    chmod 755 db/
+    ```
+    
+    <Warning>
+    If you encounter permission errors, you may need to run `chmod 777 db/` to give full permissions, though this is not recommended for production environments.
+    </Warning>
+  </Step>
+  
+  <Step title="Configure your web server">
+    Point your web server's document root to the `public/` directory.
+    
+    <CodeGroup>
+    ```bash PHP Built-in Server
+    # Run from the project root
+    php -S localhost:8000 -t public
+    ```
+    
+    ```apache Apache .htaccess
+    # Create .htaccess in public/ directory
+    <IfModule mod_rewrite.c>
+        RewriteEngine On
+        RewriteCond %{REQUEST_FILENAME} !-f
+        RewriteCond %{REQUEST_FILENAME} !-d
+        RewriteRule ^ index.php [L]
+    </IfModule>
+    ```
+    
+    ```nginx Nginx Configuration
+    server {
+        listen 80;
+        server_name localhost;
+        root /path/to/patron-mvc/public;
+        index index.php;
+
+        location / {
+            try_files $uri $uri/ /index.php?$query_string;
+        }
+
+        location ~ \.php$ {
+            fastcgi_pass unix:/var/run/php/php8.1-fpm.sock;
+            fastcgi_index index.php;
+            fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+            include fastcgi_params;
+        }
+    }
+    ```
+    </CodeGroup>
+    
+    <Tip>
+    For quick testing, the PHP built-in server is the fastest option. For production, use Apache or Nginx.
+    </Tip>
+  </Step>
+  
+  <Step title="Verify installation">
+    Open your browser and navigate to:
+    
+    ```
+    http://localhost:8000
+    ```
+    
+    You should see the task list application running.
+  </Step>
+</Steps>
+
+## Directory structure
+
+Understanding the framework's directory structure is crucial for development:
+
+```
+patron-mvc/
+├── app/
+│   ├── Controllers/      # Application controllers
+│   │   └── TaskController.php
+│   ├── Models/          # Application models
+│   │   └── Task.php
+│   └── Views/           # View templates
+│       └── tasks/
+│           ├── index.phtml
+│           └── task-form.phtml
+├── config/
+│   └── routes.php       # Route definitions
+├── core/
+│   └── Router.php       # Core router class
+├── db/
+│   ├── Database.php     # Database connection class
+│   └── tasks.db         # SQLite database file (auto-generated)
+├── public/
+│   └── index.php        # Front controller (entry point)
+├── vendor/              # Composer dependencies (auto-generated)
+├── .gitignore
+├── composer.json        # Composer configuration
+└── README.MD
+```
+
+<Accordion title="app/ - Application code">
+  Contains all your application-specific code:
+  
+  - **Controllers/**: Handle incoming requests and coordinate between Models and Views
+  - **Models/**: Represent your data and business logic
+  - **Views/**: Template files for rendering HTML output
+</Accordion>
+
+<Accordion title="config/ - Configuration files">
+  Stores configuration files for your application:
+  
+  - **routes.php**: Defines URL patterns and maps them to controller actions
+</Accordion>
+
+<Accordion title="core/ - Framework core">
+  Contains the framework's core functionality:
+  
+  - **Router.php**: Handles routing logic and dispatches requests to controllers
+</Accordion>
+
+<Accordion title="db/ - Database layer">
+  Database-related files:
+  
+  - **Database.php**: Singleton class for database connections
+  - **tasks.db**: SQLite database file (created automatically)
+</Accordion>
+
+<Accordion title="public/ - Web root">
+  Public-facing directory (document root):
+  
+  - **index.php**: Front controller that receives all requests
+  - This is the only directory exposed to the web
+</Accordion>
+
+## Configuration
+
+### Autoloading configuration
+
+The framework uses PSR-4 autoloading defined in `composer.json`:
+
+```json
+{
+  "name": "ngarcia-dev/patron-mvc",
+  "autoload": {
+    "psr-4": {
+      "App\\": "app/",
+      "DB\\": "db/",
+      "Core\\": "core/"
+    }
+  },
+  "require": {}
+}
+```
+
+<Note>
+After modifying `composer.json`, run `composer dump-autoload` to regenerate the autoloader.
+</Note>
+
+### Database configuration
+
+The database connection is configured in `db/Database.php`:
+
+```php
+private function __construct()
+{
+  $this->connection = new PDO('sqlite:' . __DIR__ . '/../db/tasks.db');
+  $this->connection->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+}
+```
+
+To use a different database:
+
+<Accordion title="Using MySQL instead of SQLite">
+  Modify the PDO connection string in `db/Database.php`:
+  
+  ```php
+  private function __construct()
+  {
+    $host = 'localhost';
+    $dbname = 'patron_mvc';
+    $username = 'root';
+    $password = '';
+    
+    $this->connection = new PDO(
+      "mysql:host=$host;dbname=$dbname",
+      $username,
+      $password
+    );
+    $this->connection->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+  }
+  ```
+</Accordion>
+
+### Route configuration
+
+Routes are defined in `config/routes.php` as an array:
+
+```php
+return [
+  '' => [
+    'controller' => 'TaskController',
+    'action' => 'index'
+  ],
+  'tasks/create' => [
+    'controller' => 'TaskController',
+    'action' => 'create'
+  ],
+  'tasks/edit/([0-9]+)' => [
+    'controller' => 'TaskController',
+    'action' => 'edit'
+  ],
+  'tasks/delete/([0-9]+)' => [
+    'controller' => 'TaskController',
+    'action' => 'delete'
+  ]
+];
+```
+
+<Tip>
+Route patterns support regex for parameter capture. The `([0-9]+)` pattern captures numeric IDs from URLs.
+</Tip>
+
+## Troubleshooting
+
+<Accordion title="404 errors on all routes">
+  **Problem:** All routes return 404 errors
+  
+  **Solutions:**
+  - Ensure your web server's document root points to the `public/` directory
+  - For Apache, enable `mod_rewrite`: `sudo a2enmod rewrite`
+  - Check that `.htaccess` is being read (set `AllowOverride All` in Apache config)
+  - For PHP built-in server, make sure you're using the `-t public` flag
+</Accordion>
+
+<Accordion title="Class not found errors">
+  **Problem:** `Class 'App\Controllers\TaskController' not found`
+  
+  **Solutions:**
+  - Run `composer dump-autoload` to regenerate the autoloader
+  - Verify that `vendor/autoload.php` exists
+  - Check that class namespaces match the directory structure
+</Accordion>
+
+<Accordion title="Database connection errors">
+  **Problem:** Cannot connect to database or database errors
+  
+  **Solutions:**
+  - Check that the `db/` directory exists and is writable
+  - Verify SQLite is enabled in your PHP installation: `php -m | grep sqlite`
+  - Ensure the database path in `Database.php` is correct
+</Accordion>
+
+<Accordion title="Permission denied errors">
+  **Problem:** Permission errors when accessing files or database
+  
+  **Solutions:**
+  - Set appropriate permissions: `chmod -R 755 .`
+  - Make `db/` writable: `chmod 755 db/`
+  - Check file ownership matches your web server user
+</Accordion>
+
+## Next steps
+
+<Card title="Quickstart guide" icon="rocket" href="/quickstart">
+  Now that you have Patron MVC installed, follow the quickstart guide to build your first application.
+</Card>

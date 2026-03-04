@@ -1,0 +1,566 @@
+---
+title: Models
+description: Learn how to create models and interact with the database in Patron
+---
+
+Models represent your application's data and business logic. They provide an object-oriented interface to interact with database tables, encapsulating queries and data manipulation methods.
+
+## What is a model?
+
+A model is a PHP class that represents a database table and provides methods to interact with that data. In Patron, models handle:
+
+<CardGroup cols={2}>
+  <Card title="Data representation" icon="table">
+    Properties that map to database columns
+  </Card>
+  <Card title="Database queries" icon="database">
+    Methods to fetch, create, update, and delete records
+  </Card>
+  <Card title="Business logic" icon="gears">
+    Data validation and manipulation logic
+  </Card>
+  <Card title="Relationships" icon="link">
+    Connections between different data entities
+  </Card>
+</CardGroup>
+
+<Note>
+  Models live in the `app/Models/` directory and use the `App\Models` namespace.
+</Note>
+
+## Model structure
+
+Here's the complete `Task` model from Patron:
+
+```php app/Models/Task.php
+namespace App\Models;
+
+use DB\Database;
+
+class Task
+{
+  public $id;
+  public $description;
+
+  public function __construct($id = null, $description = '')
+  {
+    $this->id = $id;
+    $this->description = $description;
+  }
+
+  protected static function getDB()
+  {
+    return Database::getInstance();
+  }
+
+  public static function all()
+  {
+    $tasks = self::getDB()->query('SELECT * FROM tasks')->fetchAll();
+    return array_map(function ($task) {
+      return new Task($task['id'], $task['description']);
+    }, $tasks);
+  }
+
+  public static function find($id)
+  {
+    $task = self::getDB()->query("SELECT * FROM tasks WHERE id = $id")->fetch();
+    return new Task($task['id'], $task['description']);
+  }
+
+  public function save()
+  {
+    if ($this->id) {
+      self::getDB()->query("UPDATE tasks SET description = '$this->description' WHERE id = $this->id");
+    } else {
+      self::getDB()->query("INSERT INTO tasks (description) VALUES ('$this->description')");
+    }
+  }
+
+  public function delete()
+  {
+    self::getDB()->query("DELETE FROM tasks WHERE id = $this->id");
+  }
+}
+```
+
+### Key components
+
+<Steps>
+  <Step title="Properties">
+    Public properties represent database columns:
+    
+    ```php
+    public $id;
+    public $description;
+    ```
+  </Step>
+  
+  <Step title="Constructor">
+    Initialize object with data from database or user input:
+    
+    ```php
+    public function __construct($id = null, $description = '')
+    {
+      $this->id = $id;
+      $this->description = $description;
+    }
+    ```
+  </Step>
+  
+  <Step title="Database access">
+    Protected method provides database connection:
+    
+    ```php
+    protected static function getDB()
+    {
+      return Database::getInstance();
+    }
+    ```
+  </Step>
+  
+  <Step title="CRUD methods">
+    Public static and instance methods for data operations
+  </Step>
+</Steps>
+
+## The Database class
+
+Patron uses a singleton Database class to manage database connections:
+
+```php db/Database.php
+namespace DB;
+
+use PDO;
+
+class Database
+{
+  private static $instance = null;
+  private $connection;
+
+  private function __construct()
+  {
+    $this->connection = new PDO('sqlite:' . __DIR__ . '/../db/tasks.db');
+    $this->connection->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+  }
+
+  public static function getInstance()
+  {
+    if (self::$instance === null) {
+      self::$instance = new Database();
+    }
+    return self::$instance;
+  }
+
+  public function getConnection()
+  {
+    return $this->connection;
+  }
+
+  public function query($sql)
+  {
+    return $this->connection->query($sql);
+  }
+}
+```
+
+<Tip>
+  The singleton pattern ensures only one database connection exists throughout the application lifecycle, improving performance.
+</Tip>
+
+## CRUD operations
+
+### Fetching all records
+
+The `all()` static method retrieves all records from the table:
+
+```php
+public static function all()
+{
+  $tasks = self::getDB()->query('SELECT * FROM tasks')->fetchAll();
+  return array_map(function ($task) {
+    return new Task($task['id'], $task['description']);
+  }, $tasks);
+}
+```
+
+<Steps>
+  <Step title="Execute query">
+    Run a SELECT query to fetch all rows
+  </Step>
+  
+  <Step title="Transform results">
+    Use `array_map()` to convert each row into a Task object
+  </Step>
+  
+  <Step title="Return objects">
+    Return an array of Task instances
+  </Step>
+</Steps>
+
+Usage in controllers:
+
+```php
+$tasks = Task::all();
+foreach ($tasks as $task) {
+  echo $task->description;
+}
+```
+
+### Finding a specific record
+
+The `find()` static method retrieves a single record by ID:
+
+```php
+public static function find($id)
+{
+  $task = self::getDB()->query("SELECT * FROM tasks WHERE id = $id")->fetch();
+  return new Task($task['id'], $task['description']);
+}
+```
+
+Usage:
+
+```php
+$task = Task::find(5);
+echo $task->description;
+```
+
+<Warning>
+  This example uses string interpolation for SQL queries, which is vulnerable to SQL injection. In production, always use prepared statements with parameter binding.
+</Warning>
+
+### Creating and updating records
+
+The `save()` instance method handles both inserts and updates:
+
+```php
+public function save()
+{
+  if ($this->id) {
+    self::getDB()->query("UPDATE tasks SET description = '$this->description' WHERE id = $this->id");
+  } else {
+    self::getDB()->query("INSERT INTO tasks (description) VALUES ('$this->description')");
+  }
+}
+```
+
+<AccordionGroup>
+  <Accordion title="Creating a new record">
+    If the model has no `id`, it performs an INSERT:
+    
+    ```php
+    $task = new Task(null, 'Buy groceries');
+    $task->save();  // Executes INSERT
+    ```
+  </Accordion>
+  
+  <Accordion title="Updating existing record">
+    If the model has an `id`, it performs an UPDATE:
+    
+    ```php
+    $task = Task::find(5);
+    $task->description = 'Buy groceries and cook dinner';
+    $task->save();  // Executes UPDATE
+    ```
+  </Accordion>
+</AccordionGroup>
+
+### Deleting records
+
+The `delete()` instance method removes a record from the database:
+
+```php
+public function delete()
+{
+  self::getDB()->query("DELETE FROM tasks WHERE id = $this->id");
+}
+```
+
+Usage:
+
+```php
+$task = Task::find(5);
+$task->delete();
+```
+
+## Working with models in controllers
+
+Here's how controllers use model methods:
+
+<CodeGroup>
+```php List all tasks
+public function index()
+{
+  $tasks = Task::all();
+  require_once __DIR__ . '/../Views/tasks/index.phtml';
+}
+```
+
+```php Create new task
+public function create()
+{
+  if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $task = new Task(null, $_POST['description']);
+    $task->save();
+    header('Location: /');
+  }
+}
+```
+
+```php Edit existing task
+public function edit($id)
+{
+  $task = Task::find($id);
+  if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $task->description = $_POST['description'];
+    $task->save();
+    header('Location: /');
+  }
+}
+```
+
+```php Delete task
+public function delete($id)
+{
+  $task = Task::find($id);
+  $task->delete();
+  header('Location: /');
+}
+```
+</CodeGroup>
+
+## Creating a new model
+
+To create a new model for your application:
+
+<Steps>
+  <Step title="Create the file">
+    Create a new PHP file in `app/Models/`:
+    
+    ```bash
+    touch app/Models/Post.php
+    ```
+  </Step>
+  
+  <Step title="Define the class">
+    Use proper namespace and import Database:
+    
+    ```php
+    namespace App\Models;
+    
+    use DB\Database;
+    
+    class Post
+    {
+      public $id;
+      public $title;
+      public $content;
+      public $created_at;
+    }
+    ```
+  </Step>
+  
+  <Step title="Add constructor">
+    Initialize properties:
+    
+    ```php
+    public function __construct($id = null, $title = '', $content = '')
+    {
+      $this->id = $id;
+      $this->title = $title;
+      $this->content = $content;
+    }
+    ```
+  </Step>
+  
+  <Step title="Add database helper">
+    Include the database accessor:
+    
+    ```php
+    protected static function getDB()
+    {
+      return Database::getInstance();
+    }
+    ```
+  </Step>
+  
+  <Step title="Implement CRUD methods">
+    Add methods for all(), find(), save(), and delete()
+  </Step>
+</Steps>
+
+## Model methods pattern
+
+### Static vs instance methods
+
+Patron uses a common pattern for model methods:
+
+<CardGroup cols={2}>
+  <Card title="Static methods" icon="layer-group">
+    Used for queries that don't require an existing object
+    
+    ```php
+    Task::all()
+    Task::find($id)
+    ```
+  </Card>
+  
+  <Card title="Instance methods" icon="circle-dot">
+    Used for operations on a specific object
+    
+    ```php
+    $task->save()
+    $task->delete()
+    ```
+  </Card>
+</CardGroup>
+
+### Adding custom methods
+
+You can add business logic methods to models:
+
+```php
+public function isCompleted()
+{
+  return !empty($this->completed_at);
+}
+
+public function markAsCompleted()
+{
+  $this->completed_at = date('Y-m-d H:i:s');
+  $this->save();
+}
+
+public static function findCompleted()
+{
+  $tasks = self::getDB()->query('SELECT * FROM tasks WHERE completed_at IS NOT NULL')->fetchAll();
+  return array_map(function ($task) {
+    return new Task($task['id'], $task['description']);
+  }, $tasks);
+}
+```
+
+Usage:
+
+```php
+$task = Task::find(5);
+if (!$task->isCompleted()) {
+  $task->markAsCompleted();
+}
+
+$completedTasks = Task::findCompleted();
+```
+
+## Security considerations
+
+<Warning>
+  The example code uses string interpolation in SQL queries, which is vulnerable to SQL injection attacks. Never use this approach in production.
+</Warning>
+
+### Use prepared statements
+
+Always use PDO prepared statements with parameter binding:
+
+```php
+// Bad - vulnerable to SQL injection
+public static function find($id)
+{
+  $task = self::getDB()->query("SELECT * FROM tasks WHERE id = $id")->fetch();
+  return new Task($task['id'], $task['description']);
+}
+
+// Good - uses prepared statements
+public static function find($id)
+{
+  $stmt = self::getDB()->getConnection()->prepare('SELECT * FROM tasks WHERE id = ?');
+  $stmt->execute([$id]);
+  $task = $stmt->fetch();
+  return new Task($task['id'], $task['description']);
+}
+```
+
+### Prepared statements for all queries
+
+```php
+public function save()
+{
+  $db = self::getDB()->getConnection();
+  
+  if ($this->id) {
+    $stmt = $db->prepare('UPDATE tasks SET description = ? WHERE id = ?');
+    $stmt->execute([$this->description, $this->id]);
+  } else {
+    $stmt = $db->prepare('INSERT INTO tasks (description) VALUES (?)');
+    $stmt->execute([$this->description]);
+  }
+}
+```
+
+## Best practices
+
+<AccordionGroup>
+  <Accordion title="Keep business logic in models">
+    Models should contain data-related logic, not controllers:
+    
+    ```php
+    // Good - logic in model
+    class Task {
+      public function archive() {
+        $this->archived = true;
+        $this->archived_at = date('Y-m-d H:i:s');
+        $this->save();
+      }
+    }
+    
+    // Controller just calls it
+    $task->archive();
+    ```
+  </Accordion>
+  
+  <Accordion title="Use meaningful method names">
+    Method names should clearly describe what they do:
+    
+    - `all()` - get all records
+    - `find($id)` - find by ID
+    - `findBy($field, $value)` - find by field
+    - `save()` - create or update
+    - `delete()` - remove record
+  </Accordion>
+  
+  <Accordion title="Validate data in models">
+    Add validation methods to ensure data integrity:
+    
+    ```php
+    public function isValid()
+    {
+      return !empty($this->description) && strlen($this->description) <= 255;
+    }
+    
+    public function save()
+    {
+      if (!$this->isValid()) {
+        throw new Exception('Invalid task data');
+      }
+      // ... save logic
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Return objects, not arrays">
+    Model methods should return model instances, not raw database arrays. This provides a consistent API.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Views" icon="eye" href="/concepts/views">
+    Learn how to display model data in views
+  </Card>
+  <Card title="Controllers" icon="arrows-split-up-and-left" href="/concepts/controllers">
+    See how controllers use models
+  </Card>
+  <Card title="MVC architecture" icon="diagram-project" href="/concepts/mvc-architecture">
+    Understand how models fit in the architecture
+  </Card>
+</CardGroup>

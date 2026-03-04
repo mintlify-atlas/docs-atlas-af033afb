@@ -1,0 +1,492 @@
+---
+title: Views
+description: Learn how to create and use view templates to render HTML in Patron
+---
+
+Views are the presentation layer of your Patron application. They contain the HTML templates that display data to users, separating presentation logic from business logic and data access.
+
+## What is a view?
+
+A view is a `.phtml` file (PHP HTML template) that renders data passed from controllers. Views focus solely on presentation and should not contain business logic or database queries.
+
+<Note>
+  Views live in the `app/Views/` directory and are organized by controller/feature.
+</Note>
+
+## View structure
+
+Patron organizes views in subdirectories matching their controllers:
+
+```
+app/Views/
+└── tasks/
+    ├── index.phtml       # List all tasks
+    └── task-form.phtml   # Create/edit form
+```
+
+<Tip>
+  Group related views in subdirectories named after the resource (e.g., `tasks/`, `posts/`, `users/`).
+</Tip>
+
+## Creating views
+
+### The index view
+
+Here's the complete `index.phtml` view from Patron:
+
+```php app/Views/tasks/index.phtml
+<h1>Lista de tareas</h1>
+<ul>
+  <?php foreach ($tasks as $task): ?>
+    <li>
+      <?= $task->description; ?>
+      <a href="/tasks/edit/<?= $task->id; ?>">Editar</a>
+      <a href="/tasks/delete/<?= $task->id; ?>">Eliminar</a>
+    </li>
+  <?php endforeach; ?>
+</ul>
+<a href="/tasks/create">Crear tarea</a>
+```
+
+This view:
+1. Displays a heading
+2. Loops through the `$tasks` array passed from the controller
+3. Renders each task with edit and delete links
+4. Provides a link to create new tasks
+
+### The form view
+
+Here's the `task-form.phtml` view used for both creating and editing:
+
+```php app/Views/tasks/task-form.phtml
+<h1><?= isset($task) ? 'Editar tarea' : 'Crear tarea'; ?></h1>
+<form method="POST">
+  <input type="text" name="description" value="<?= isset($task) ? $task->description : ''; ?>" placeholder="descripcion" required>
+  <button type="submit">Guardar</button>
+  <a href="/">Cancelar</a>
+</form>
+```
+
+This view adapts based on whether a `$task` variable exists:
+- **Create mode**: No `$task` variable, shows empty form
+- **Edit mode**: `$task` exists, pre-fills form with current data
+
+<Note>
+  The same view can serve multiple purposes by checking which variables are available.
+</Note>
+
+## Passing data from controllers
+
+Controllers pass data to views by defining variables before including the view file:
+
+<CodeGroup>
+```php Controller - pass data
+public function index()
+{
+  $tasks = Task::all();  // Create $tasks variable
+  require_once __DIR__ . '/../Views/tasks/index.phtml';
+}
+```
+
+```php View - access data
+<?php foreach ($tasks as $task): ?>
+  <li><?= $task->description; ?></li>
+<?php endforeach; ?>
+```
+</CodeGroup>
+
+### Single vs multiple variables
+
+<Steps>
+  <Step title="Single variable">
+    Pass one variable for simple views:
+    
+    ```php
+    $tasks = Task::all();
+    require_once __DIR__ . '/../Views/tasks/index.phtml';
+    ```
+  </Step>
+  
+  <Step title="Multiple variables">
+    Define multiple variables for complex views:
+    
+    ```php
+    $task = Task::find($id);
+    $categories = Category::all();
+    $users = User::all();
+    require_once __DIR__ . '/../Views/tasks/edit.phtml';
+    ```
+  </Step>
+</Steps>
+
+## PHP template syntax
+
+Patron views use PHP's alternative syntax for cleaner templates:
+
+### Output data
+
+Use the short echo tag `<?= ?>` to output data:
+
+```php
+<?= $task->description; ?>
+<?= htmlspecialchars($task->description); ?>
+```
+
+<Warning>
+  Always use `htmlspecialchars()` when outputting user-generated content to prevent XSS attacks.
+</Warning>
+
+### Control structures
+
+Use alternative PHP syntax for better readability:
+
+#### Conditional statements
+
+```php
+<?php if ($task->isCompleted()): ?>
+  <span class="completed">Completed</span>
+<?php else: ?>
+  <span class="pending">Pending</span>
+<?php endif; ?>
+```
+
+#### Ternary operators
+
+```php
+<h1><?= isset($task) ? 'Edit Task' : 'Create Task'; ?></h1>
+```
+
+#### Loops
+
+```php
+<ul>
+  <?php foreach ($tasks as $task): ?>
+    <li><?= $task->description; ?></li>
+  <?php endforeach; ?>
+</ul>
+```
+
+### Alternative syntax comparison
+
+<CodeGroup>
+```php Alternative syntax (preferred)
+<?php foreach ($tasks as $task): ?>
+  <li><?= $task->description; ?></li>
+<?php endforeach; ?>
+```
+
+```php Standard syntax (avoid in views)
+<?php foreach ($tasks as $task) { ?>
+  <li><?= $task->description; ?></li>
+<?php } ?>
+```
+</CodeGroup>
+
+<Tip>
+  Alternative syntax with colons and `endif`, `endforeach`, `endwhile` is more readable in templates.
+</Tip>
+
+## Building forms
+
+Forms are central to web applications. Here's how to build them in Patron:
+
+### Basic form structure
+
+```php
+<form method="POST" action="/tasks/create">
+  <input type="text" name="description" required>
+  <button type="submit">Save</button>
+</form>
+```
+
+### Form for creating records
+
+```php
+<h1>Create Task</h1>
+<form method="POST">
+  <label for="description">Description:</label>
+  <input type="text" id="description" name="description" placeholder="Enter task description" required>
+  
+  <button type="submit">Create Task</button>
+  <a href="/">Cancel</a>
+</form>
+```
+
+<Note>
+  When the form `action` attribute is omitted, the form submits to the current URL, which is why the same controller action can handle both GET and POST.
+</Note>
+
+### Form for editing records
+
+```php
+<h1>Edit Task</h1>
+<form method="POST">
+  <label for="description">Description:</label>
+  <input type="text" id="description" name="description" value="<?= htmlspecialchars($task->description); ?>" required>
+  
+  <button type="submit">Update Task</button>
+  <a href="/">Cancel</a>
+</form>
+```
+
+### Combined create/edit form
+
+The actual form from Patron serves both purposes:
+
+```php app/Views/tasks/task-form.phtml
+<h1><?= isset($task) ? 'Editar tarea' : 'Crear tarea'; ?></h1>
+<form method="POST">
+  <input 
+    type="text" 
+    name="description" 
+    value="<?= isset($task) ? $task->description : ''; ?>" 
+    placeholder="descripcion" 
+    required
+  >
+  <button type="submit">Guardar</button>
+  <a href="/">Cancelar</a>
+</form>
+```
+
+<AccordionGroup>
+  <Accordion title="How the combined form works">
+    The form checks if `$task` variable exists:
+    
+    - **Create**: Controller doesn't set `$task`, form shows "Crear tarea" and empty input
+    - **Edit**: Controller sets `$task = Task::find($id)`, form shows "Editar tarea" and pre-filled input
+  </Accordion>
+</AccordionGroup>
+
+## Generating URLs
+
+### Static URLs
+
+```php
+<a href="/tasks/create">Create Task</a>
+```
+
+### Dynamic URLs with parameters
+
+```php
+<a href="/tasks/edit/<?= $task->id; ?>">Edit</a>
+<a href="/tasks/delete/<?= $task->id; ?>">Delete</a>
+```
+
+### Complete link examples from the index view
+
+```php
+<?php foreach ($tasks as $task): ?>
+  <li>
+    <?= $task->description; ?>
+    <a href="/tasks/edit/<?= $task->id; ?>">Editar</a>
+    <a href="/tasks/delete/<?= $task->id; ?>">Eliminar</a>
+  </li>
+<?php endforeach; ?>
+```
+
+## Working with loops
+
+### Displaying lists
+
+The most common view pattern is looping through model collections:
+
+```php
+<ul>
+  <?php foreach ($tasks as $task): ?>
+    <li>
+      <?= htmlspecialchars($task->description); ?>
+    </li>
+  <?php endforeach; ?>
+</ul>
+```
+
+### Empty state handling
+
+Always handle the case when there's no data:
+
+```php
+<?php if (empty($tasks)): ?>
+  <p>No tasks found. <a href="/tasks/create">Create your first task</a></p>
+<?php else: ?>
+  <ul>
+    <?php foreach ($tasks as $task): ?>
+      <li><?= htmlspecialchars($task->description); ?></li>
+    <?php endforeach; ?>
+  </ul>
+<?php endif; ?>
+```
+
+### Loop with index
+
+```php
+<ol>
+  <?php foreach ($tasks as $index => $task): ?>
+    <li>
+      Task #<?= $index + 1; ?>: <?= htmlspecialchars($task->description); ?>
+    </li>
+  <?php endforeach; ?>
+</ol>
+```
+
+## View best practices
+
+<AccordionGroup>
+  <Accordion title="Keep views simple">
+    Views should only contain presentation logic. Avoid complex calculations or business logic:
+    
+    ```php
+    <!-- Good -->
+    <?php if ($task->isCompleted()): ?>
+      <span class="done">Done</span>
+    <?php endif; ?>
+    
+    <!-- Bad -->
+    <?php if (!empty($task->completed_at) && strtotime($task->completed_at) < time()): ?>
+      <span class="done">Done</span>
+    <?php endif; ?>
+    ```
+    
+    Move complex logic to models.
+  </Accordion>
+  
+  <Accordion title="Use alternative syntax">
+    Alternative PHP syntax is more readable in templates:
+    
+    ```php
+    <!-- Preferred -->
+    <?php foreach ($tasks as $task): ?>
+      <li><?= $task->description; ?></li>
+    <?php endforeach; ?>
+    
+    <!-- Avoid -->
+    <?php foreach ($tasks as $task) { ?>
+      <li><?= $task->description; ?></li>
+    <?php } ?>
+    ```
+  </Accordion>
+  
+  <Accordion title="Always escape output">
+    Prevent XSS attacks by escaping user-generated content:
+    
+    ```php
+    <?= htmlspecialchars($task->description); ?>
+    ```
+  </Accordion>
+  
+  <Accordion title="Handle empty states">
+    Always provide feedback when there's no data:
+    
+    ```php
+    <?php if (empty($tasks)): ?>
+      <p>No tasks yet.</p>
+    <?php endif; ?>
+    ```
+  </Accordion>
+  
+  <Accordion title="Use semantic HTML">
+    Write clean, accessible HTML:
+    
+    ```php
+    <ul>
+      <?php foreach ($tasks as $task): ?>
+        <li><?= $task->description; ?></li>
+      <?php endforeach; ?>
+    </ul>
+    ```
+  </Accordion>
+  
+  <Accordion title="Organize views by resource">
+    Keep views organized in subdirectories:
+    
+    ```
+    app/Views/
+    ├── tasks/
+    │   ├── index.phtml
+    │   ├── task-form.phtml
+    │   └── show.phtml
+    └── users/
+        ├── index.phtml
+        └── profile.phtml
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Common view patterns
+
+### List-detail pattern
+
+<CodeGroup>
+```php List view (index.phtml)
+<h1>All Tasks</h1>
+<ul>
+  <?php foreach ($tasks as $task): ?>
+    <li>
+      <a href="/tasks/show/<?= $task->id; ?>">
+        <?= htmlspecialchars($task->description); ?>
+      </a>
+    </li>
+  <?php endforeach; ?>
+</ul>
+```
+
+```php Detail view (show.phtml)
+<h1><?= htmlspecialchars($task->description); ?></h1>
+<p>Created: <?= $task->created_at; ?></p>
+<a href="/tasks">Back to list</a>
+<a href="/tasks/edit/<?= $task->id; ?>">Edit</a>
+```
+</CodeGroup>
+
+### Master-detail with actions
+
+From Patron's actual implementation:
+
+```php
+<h1>Lista de tareas</h1>
+<ul>
+  <?php foreach ($tasks as $task): ?>
+    <li>
+      <?= $task->description; ?>
+      <a href="/tasks/edit/<?= $task->id; ?>">Editar</a>
+      <a href="/tasks/delete/<?= $task->id; ?>">Eliminar</a>
+    </li>
+  <?php endforeach; ?>
+</ul>
+<a href="/tasks/create">Crear tarea</a>
+```
+
+## Loading views from controllers
+
+Views are loaded using `require_once` from controller actions:
+
+```php TaskController.php
+public function index()
+{
+  $tasks = Task::all();
+  require_once __DIR__ . '/../Views/tasks/index.phtml';
+}
+
+public function edit($id)
+{
+  $task = Task::find($id);
+  require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+}
+```
+
+<Note>
+  The `__DIR__` constant contains the directory of the current PHP file, allowing reliable relative paths.
+</Note>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Controllers" icon="arrows-split-up-and-left" href="/concepts/controllers">
+    Learn how controllers pass data to views
+  </Card>
+  <Card title="Models" icon="database" href="/concepts/models">
+    Understand where view data comes from
+  </Card>
+  <Card title="MVC architecture" icon="diagram-project" href="/concepts/mvc-architecture">
+    See how views fit in the architecture
+  </Card>
+</CardGroup>

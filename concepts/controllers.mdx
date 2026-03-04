@@ -1,0 +1,446 @@
+---
+title: Controllers
+description: Learn how to create and use controllers to handle requests in Patron
+---
+
+Controllers are the coordination layer in Patron's MVC architecture. They receive requests from the router, interact with models to retrieve or manipulate data, and load views to present information to users.
+
+## What is a controller?
+
+A controller is a PHP class that contains **action methods**. Each action method handles a specific request route and orchestrates the flow between models and views.
+
+<Note>
+  Controllers live in the `app/Controllers/` directory and use the `App\Controllers` namespace.
+</Note>
+
+## Controller structure
+
+Here's the complete `TaskController` from Patron:
+
+```php app/Controllers/TaskController.php
+namespace App\Controllers;
+
+use App\Models\Task;
+
+class TaskController
+{
+  public function index()
+  {
+    $tasks = Task::all();
+    require_once __DIR__ . '/../Views/tasks/index.phtml';
+  }
+
+  public function create()
+  {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+      $task = new Task(null, $_POST['description']);
+      $task->save();
+      header('Location: /');
+    } else {
+      require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+    }
+  }
+
+  public function edit($id)
+  {
+    $task = Task::find($id);
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+      $task->description = $_POST['description'];
+      $task->save();
+      header('Location: /');
+    } else {
+      require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+    }
+  }
+
+  public function delete($id)
+  {
+    $task = Task::find($id);
+    $task->delete();
+    header('Location: /');
+  }
+}
+```
+
+### Key components
+
+<CardGroup cols={2}>
+  <Card title="Namespace" icon="folder-tree">
+    Controllers use `App\Controllers` namespace for autoloading
+  </Card>
+  <Card title="Use statements" icon="arrow-down-to-bracket">
+    Import model classes needed by the controller
+  </Card>
+  <Card title="Action methods" icon="function">
+    Public methods that handle specific routes
+  </Card>
+  <Card title="View loading" icon="eye">
+    Include view files to render responses
+  </Card>
+</CardGroup>
+
+## Action methods
+
+Action methods are the core of controllers. Each action corresponds to a route and handles a specific request.
+
+### The index action
+
+The `index` action typically displays a list of resources:
+
+```php
+public function index()
+{
+  $tasks = Task::all();
+  require_once __DIR__ . '/../Views/tasks/index.phtml';
+}
+```
+
+<Steps>
+  <Step title="Fetch data">
+    Call `Task::all()` to retrieve all tasks from the database
+  </Step>
+  
+  <Step title="Load view">
+    Include the view file, which has access to the `$tasks` variable
+  </Step>
+</Steps>
+
+This action is mapped to the root route in `routes.php`:
+
+```php
+'' => [
+  'controller' => 'TaskController',
+  'action' => 'index'
+]
+```
+
+### The create action
+
+The `create` action handles both GET and POST requests:
+
+```php
+public function create()
+{
+  if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $task = new Task(null, $_POST['description']);
+    $task->save();
+    header('Location: /');
+  } else {
+    require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+  }
+}
+```
+
+<AccordionGroup>
+  <Accordion title="GET request - Display form">
+    When the user navigates to `/tasks/create`, the action loads the form view:
+    
+    ```php
+    require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+    ```
+  </Accordion>
+  
+  <Accordion title="POST request - Save data">
+    When the form is submitted, the action creates and saves a new task:
+    
+    ```php
+    $task = new Task(null, $_POST['description']);
+    $task->save();
+    header('Location: /');
+    ```
+  </Accordion>
+</AccordionGroup>
+
+<Warning>
+  Always validate and sanitize user input from `$_POST` before using it in production applications to prevent security vulnerabilities.
+</Warning>
+
+### Actions with parameters
+
+Actions can accept parameters captured from the URL route:
+
+```php
+public function edit($id)
+{
+  $task = Task::find($id);
+  if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $task->description = $_POST['description'];
+    $task->save();
+    header('Location: /');
+  } else {
+    require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+  }
+}
+```
+
+The `$id` parameter is captured from the route pattern:
+
+```php
+'tasks/edit/([0-9]+)' => [
+  'controller' => 'TaskController',
+  'action' => 'edit'
+]
+```
+
+When a user visits `/tasks/edit/5`, the router calls `edit(5)`.
+
+## Request handling patterns
+
+### GET/POST pattern
+
+Many actions follow this pattern for handling forms:
+
+<CodeGroup>
+```php GET - Display form
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+  require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+}
+```
+
+```php POST - Process form
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+  // Process form data
+  $task = new Task(null, $_POST['description']);
+  $task->save();
+  
+  // Redirect to prevent resubmission
+  header('Location: /');
+}
+```
+</CodeGroup>
+
+<Tip>
+  Always redirect after processing POST requests to prevent form resubmission when users refresh the page.
+</Tip>
+
+### The delete action
+
+Delete actions typically don't render views, just process the deletion and redirect:
+
+```php
+public function delete($id)
+{
+  $task = Task::find($id);
+  $task->delete();
+  header('Location: /');
+}
+```
+
+## Working with models
+
+Controllers interact with models to access and manipulate data:
+
+### Fetching data
+
+```php
+// Get all records
+$tasks = Task::all();
+
+// Find specific record
+$task = Task::find($id);
+```
+
+### Creating records
+
+```php
+$task = new Task(null, $_POST['description']);
+$task->save();
+```
+
+### Updating records
+
+```php
+$task = Task::find($id);
+$task->description = $_POST['description'];
+$task->save();
+```
+
+### Deleting records
+
+```php
+$task = Task::find($id);
+$task->delete();
+```
+
+<Note>
+  The `save()` method handles both inserts and updates. If the model has an `id`, it updates; otherwise, it inserts.
+</Note>
+
+## Loading views
+
+Controllers load views using PHP's `require_once` statement:
+
+```php
+require_once __DIR__ . '/../Views/tasks/index.phtml';
+```
+
+### Passing data to views
+
+Data is passed to views through variables in scope:
+
+```php
+public function index()
+{
+  $tasks = Task::all();  // Create variable
+  require_once __DIR__ . '/../Views/tasks/index.phtml';  // View can access $tasks
+}
+```
+
+The view can then use the `$tasks` variable:
+
+```php
+<?php foreach ($tasks as $task): ?>
+  <li><?= $task->description; ?></li>
+<?php endforeach; ?>
+```
+
+## Redirects
+
+Use the `header()` function to redirect after processing:
+
+```php
+header('Location: /');
+```
+
+<Warning>
+  Make sure no output has been sent before calling `header()`, or you'll get a "headers already sent" error.
+</Warning>
+
+### Common redirect patterns
+
+```php
+// Redirect to homepage
+header('Location: /');
+
+// Redirect to specific page
+header('Location: /tasks');
+
+// Redirect to edit page
+header('Location: /tasks/edit/' . $task->id);
+```
+
+## Creating a new controller
+
+To create a new controller:
+
+<Steps>
+  <Step title="Create the file">
+    Create a new PHP file in `app/Controllers/` directory:
+    
+    ```bash
+    touch app/Controllers/PostController.php
+    ```
+  </Step>
+  
+  <Step title="Define the class">
+    Use the proper namespace and class structure:
+    
+    ```php
+    namespace App\Controllers;
+    
+    use App\Models\Post;
+    
+    class PostController
+    {
+      // Action methods go here
+    }
+    ```
+  </Step>
+  
+  <Step title="Add action methods">
+    Create public methods for each action:
+    
+    ```php
+    public function index()
+    {
+      $posts = Post::all();
+      require_once __DIR__ . '/../Views/posts/index.phtml';
+    }
+    ```
+  </Step>
+  
+  <Step title="Define routes">
+    Add routes in `config/routes.php` that map to your actions:
+    
+    ```php
+    'posts' => [
+      'controller' => 'PostController',
+      'action' => 'index'
+    ]
+    ```
+  </Step>
+</Steps>
+
+## Best practices
+
+<AccordionGroup>
+  <Accordion title="Keep controllers thin">
+    Controllers should coordinate, not contain business logic. Move complex logic to models:
+    
+    ```php
+    // Good - delegate to model
+    public function archive($id)
+    {
+      $task = Task::find($id);
+      $task->archive();
+      header('Location: /');
+    }
+    
+    // Avoid - business logic in controller
+    public function archive($id)
+    {
+      $task = Task::find($id);
+      $task->archived = true;
+      $task->archived_at = date('Y-m-d H:i:s');
+      $task->archived_by = $_SESSION['user_id'];
+      $task->save();
+      header('Location: /');
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="One action, one responsibility">
+    Each action should handle a single type of request. Don't combine unrelated functionality in one action.
+  </Accordion>
+  
+  <Accordion title="Always redirect after POST">
+    Prevent form resubmission by redirecting after processing POST requests:
+    
+    ```php
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+      // Process data
+      header('Location: /success');
+      exit;
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Validate input">
+    Always validate and sanitize user input before using it:
+    
+    ```php
+    if (empty($_POST['description'])) {
+      // Handle error
+      return;
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Use meaningful action names">
+    Action names should clearly describe what they do: `index`, `create`, `edit`, `delete`, `show`.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Models" icon="database" href="/concepts/models">
+    Learn how to work with models and databases
+  </Card>
+  <Card title="Views" icon="eye" href="/concepts/views">
+    Understand how to create and use view templates
+  </Card>
+  <Card title="Routing" icon="route" href="/concepts/routing">
+    Master URL routing and parameter capture
+  </Card>
+</CardGroup>

@@ -1,0 +1,501 @@
+---
+title: Best practices
+description: Security guidelines, code organization, error handling, and performance optimization for Patron MVC
+---
+
+Follow these best practices to build secure, maintainable, and performant applications with Patron MVC.
+
+## Security
+
+Security should be your top priority when building web applications.
+
+### Prevent SQL injection
+
+The example code in the Task model contains critical SQL injection vulnerabilities. Never concatenate user input directly into SQL queries.
+
+<Warning>
+  **Vulnerable code from Task.php:**
+  
+  ```php
+  public static function find($id)
+  {
+    // VULNERABLE: User input directly in query
+    $task = self::getDB()->query("SELECT * FROM tasks WHERE id = $id")->fetch();
+    return new Task($task['id'], $task['description']);
+  }
+  ```
+  
+  An attacker could pass `1 OR 1=1` as the ID to access all records, or worse, use `1; DROP TABLE tasks;--` to delete your data.
+</Warning>
+
+**Always use prepared statements with parameter binding:**
+
+```php
+public static function find($id)
+{
+  $db = self::getDB()->getConnection();
+  $stmt = $db->prepare('SELECT * FROM tasks WHERE id = :id');
+  $stmt->execute(['id' => $id]);
+  $task = $stmt->fetch();
+  
+  if (!$task) {
+    return null;
+  }
+  
+  return new Task($task['id'], $task['description']);
+}
+
+public function save()
+{
+  $db = self::getDB()->getConnection();
+  
+  if ($this->id) {
+    $stmt = $db->prepare('UPDATE tasks SET description = :description WHERE id = :id');
+    $stmt->execute([
+      'description' => $this->description,
+      'id' => $this->id
+    ]);
+  } else {
+    $stmt = $db->prepare('INSERT INTO tasks (description) VALUES (:description)');
+    $stmt->execute(['description' => $this->description]);
+    $this->id = $db->lastInsertId();
+  }
+}
+
+public function delete()
+{
+  $db = self::getDB()->getConnection();
+  $stmt = $db->prepare('DELETE FROM tasks WHERE id = :id');
+  $stmt->execute(['id' => $this->id]);
+}
+```
+
+<Tip>
+  PDO automatically escapes parameters, making SQL injection attacks virtually impossible when using prepared statements correctly.
+</Tip>
+
+### Prevent XSS attacks
+
+Always escape output when displaying user-generated content in HTML.
+
+**Vulnerable view code:**
+
+```php
+<!-- VULNERABLE -->
+<li>
+  <?= $task->description; ?>
+</li>
+```
+
+**Secure view code:**
+
+```php
+<!-- SECURE -->
+<li>
+  <?= htmlspecialchars($task->description, ENT_QUOTES, 'UTF-8'); ?>
+</li>
+```
+
+The `htmlspecialchars()` function converts special characters to HTML entities, preventing malicious JavaScript from executing.
+
+<Note>
+  If a user enters `<script>alert('XSS')</script>` as a task description, `htmlspecialchars()` converts it to `&lt;script&gt;alert('XSS')&lt;/script&gt;`, which displays as text instead of executing.
+</Note>
+
+### Validate user input
+
+Always validate and sanitize input in your controllers:
+
+```php
+public function create()
+{
+  if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Validate input
+    $description = trim($_POST['description'] ?? '');
+    
+    if (empty($description)) {
+      $error = 'Description is required';
+      require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+      return;
+    }
+    
+    if (strlen($description) > 500) {
+      $error = 'Description must be less than 500 characters';
+      require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+      return;
+    }
+    
+    // Create task with validated data
+    $task = new Task(null, $description);
+    $task->save();
+    header('Location: /');
+    exit;
+  } else {
+    require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+  }
+}
+```
+
+### Protect against CSRF
+
+Add CSRF tokens to forms to prevent cross-site request forgery:
+
+```php
+// In your controller, generate a token
+session_start();
+if (empty($_SESSION['csrf_token'])) {
+  $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+```
+
+```php
+<!-- In your form -->
+<form method="POST">
+  <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token']); ?>">
+  <!-- rest of form -->
+</form>
+```
+
+```php
+// Validate the token in your controller
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+  session_start();
+  
+  if (!hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'] ?? '')) {
+    http_response_code(403);
+    die('Invalid CSRF token');
+  }
+  
+  // Process the form
+}
+```
+
+## Code organization
+
+Structure your code for maintainability and testability.
+
+### Separate concerns
+
+Keep your MVC layers distinct:
+
+<Steps>
+
+### Models handle data
+
+Models should only deal with database operations and business logic:
+
+```php
+class Task
+{
+  // Good: Database operations
+  public static function all() { /* ... */ }
+  public static function find($id) { /* ... */ }
+  public function save() { /* ... */ }
+  public function delete() { /* ... */ }
+  
+  // Good: Business logic
+  public function isOverdue() { /* ... */ }
+  public function markComplete() { /* ... */ }
+}
+```
+
+### Controllers handle requests
+
+Controllers should coordinate between models and views:
+
+```php
+class TaskController
+{
+  // Good: Request handling
+  public function index()
+  {
+    $tasks = Task::all();
+    require_once __DIR__ . '/../Views/tasks/index.phtml';
+  }
+  
+  // Bad: Business logic in controller
+  public function badExample()
+  {
+    // Don't do complex calculations here
+    // Don't write SQL queries here
+    // Don't generate HTML here
+  }
+}
+```
+
+### Views handle presentation
+
+Views should only display data, not process it:
+
+```php
+<!-- Good: Simple display logic -->
+<?php foreach ($tasks as $task): ?>
+  <li><?= htmlspecialchars($task->description); ?></li>
+<?php endforeach; ?>
+
+<!-- Bad: Business logic in view -->
+<?php
+// Don't query the database here
+// Don't process form submissions here
+// Don't write complex logic here
+?>
+```
+
+</Steps>
+
+### Use consistent naming
+
+Follow naming conventions for clarity:
+
+- **Classes**: PascalCase (`TaskController`, `Task`)
+- **Methods**: camelCase (`findById`, `markComplete`)
+- **Variables**: camelCase (`$taskList`, `$userId`)
+- **Constants**: UPPER_SNAKE_CASE (`MAX_TASKS`, `DB_PATH`)
+- **Files**: Match class names (`TaskController.php`, `Task.php`)
+
+### Add type hints
+
+Use PHP type declarations for better code quality:
+
+```php
+class Task
+{
+  public int $id;
+  public string $description;
+
+  public function __construct(?int $id = null, string $description = '')
+  {
+    $this->id = $id;
+    $this->description = $description;
+  }
+
+  public static function find(int $id): ?Task
+  {
+    // Returns Task or null
+  }
+
+  public static function all(): array
+  {
+    // Returns array of Task objects
+  }
+}
+```
+
+## Error handling
+
+Handle errors gracefully to improve user experience and debugging.
+
+### Try-catch blocks
+
+Wrap database operations in try-catch blocks:
+
+```php
+public function create()
+{
+  if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    try {
+      $task = new Task(null, $_POST['description']);
+      $task->save();
+      header('Location: /');
+      exit;
+    } catch (PDOException $e) {
+      error_log("Database error: " . $e->getMessage());
+      $error = 'Unable to save task. Please try again.';
+      require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+    }
+  }
+}
+```
+
+<Warning>
+  Never display raw error messages to users in production. They can reveal sensitive information about your database structure.
+</Warning>
+
+### Custom error pages
+
+Create a custom 404 handler in the Router:
+
+```php
+public function handleRequest($requestUri)
+{
+  $uri = strtok($requestUri, '?');
+  $uri = trim($uri, '/');
+
+  foreach ($this->routes as $pattern => $route) {
+    if (preg_match("#^{$pattern}$#", $uri, $matches)) {
+      try {
+        $controllerName = $route['controller'];
+        $actionName = $route['action'];
+        $params = array_slice($matches, 1);
+
+        $controllerClass = "App\\Controllers\\$controllerName";
+        $controller = new $controllerClass();
+        call_user_func_array([$controller, $actionName], $params);
+        return;
+      } catch (Exception $e) {
+        error_log("Controller error: " . $e->getMessage());
+        http_response_code(500);
+        require_once __DIR__ . '/../app/Views/errors/500.phtml';
+        return;
+      }
+    }
+  }
+
+  // No route matched
+  http_response_code(404);
+  require_once __DIR__ . '/../app/Views/errors/404.phtml';
+}
+```
+
+### Logging
+
+Use PHP's error logging for debugging:
+
+```php
+// Log errors
+error_log("Task creation failed for user {$userId}: " . $e->getMessage());
+
+// Log important events
+error_log("Task #{$taskId} deleted by user {$userId}");
+
+// Use different log levels
+error_log("DEBUG: Route matched pattern '{$pattern}'");
+```
+
+## Performance optimization
+
+Optimize your application for speed and efficiency.
+
+### Use database indexes
+
+Add indexes to frequently queried columns:
+
+```sql
+CREATE INDEX idx_tasks_created_at ON tasks(created_at);
+CREATE INDEX idx_tasks_user_id ON tasks(user_id);
+```
+
+### Cache database connections
+
+The Singleton pattern in Database.php already handles this:
+
+```php
+// Good: Reuses the same connection
+$db1 = Database::getInstance();
+$db2 = Database::getInstance();
+// $db1 === $db2
+```
+
+### Limit query results
+
+Add pagination to avoid loading too much data:
+
+```php
+public static function paginate(int $page = 1, int $perPage = 20): array
+{
+  $offset = ($page - 1) * $perPage;
+  $db = self::getDB()->getConnection();
+  
+  $stmt = $db->prepare('SELECT * FROM tasks LIMIT :limit OFFSET :offset');
+  $stmt->bindValue(':limit', $perPage, PDO::PARAM_INT);
+  $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+  $stmt->execute();
+  
+  return array_map(function ($task) {
+    return new Task($task['id'], $task['description']);
+  }, $stmt->fetchAll());
+}
+```
+
+### Eager load relationships
+
+Instead of multiple queries:
+
+```php
+// Bad: N+1 query problem
+$tasks = Task::all();
+foreach ($tasks as $task) {
+  $user = User::find($task->user_id); // Query for each task!
+}
+```
+
+Use joins:
+
+```php
+// Good: Single query
+public static function allWithUsers(): array
+{
+  $db = self::getDB()->getConnection();
+  $stmt = $db->query('
+    SELECT tasks.*, users.name as user_name
+    FROM tasks
+    LEFT JOIN users ON tasks.user_id = users.id
+  ');
+  
+  return $stmt->fetchAll();
+}
+```
+
+### Minimize view logic
+
+Process data in controllers before passing to views:
+
+```php
+// Good: Controller prepares data
+public function index()
+{
+  $tasks = Task::all();
+  $taskCount = count($tasks);
+  $completedCount = array_reduce($tasks, function($count, $task) {
+    return $count + ($task->completed ? 1 : 0);
+  }, 0);
+  
+  require_once __DIR__ . '/../Views/tasks/index.phtml';
+}
+```
+
+```php
+<!-- Good: View just displays -->
+<p>Total: <?= $taskCount; ?>, Completed: <?= $completedCount; ?></p>
+```
+
+## Configuration management
+
+Store configuration separately from code:
+
+```php config/database.php
+<?php
+
+return [
+  'driver' => getenv('DB_DRIVER') ?: 'sqlite',
+  'host' => getenv('DB_HOST') ?: 'localhost',
+  'database' => getenv('DB_NAME') ?: __DIR__ . '/../db/tasks.db',
+  'username' => getenv('DB_USER') ?: '',
+  'password' => getenv('DB_PASS') ?: ''
+];
+```
+
+Use environment variables for sensitive data:
+
+```bash
+# .env (don't commit this!)
+DB_DRIVER=mysql
+DB_HOST=localhost
+DB_NAME=patron
+DB_USER=app_user
+DB_PASS=secure_password
+```
+
+<Warning>
+  Never commit `.env` files or files containing passwords to version control. Add them to `.gitignore`.
+</Warning>
+
+## Next steps
+
+<Card title="First app" icon="code" href="/guides/first-app">
+  Apply these best practices while building your first application
+</Card>
+
+<Card title="Database setup" icon="database" href="/guides/database-setup">
+  Learn more about secure database configuration
+</Card>

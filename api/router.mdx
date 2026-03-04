@@ -1,0 +1,145 @@
+---
+title: Router
+description: Core routing class that handles HTTP requests and dispatches them to controllers
+---
+
+The `Router` class is responsible for matching incoming HTTP requests to defined routes and executing the corresponding controller actions.
+
+## Constructor
+
+Creates a new Router instance with defined routes.
+
+```php
+public function __construct($routes)
+```
+
+<ParamField path="routes" type="array" required>
+  An associative array of route patterns mapped to controller/action configurations.
+  
+  Each route pattern is a regex string that will be matched against the request URI. The value should be an array with:
+  - `controller`: The controller class name (without namespace)
+  - `action`: The method name to call on the controller
+  
+  **Example:**
+  ```php
+  $routes = [
+    '' => ['controller' => 'TaskController', 'action' => 'index'],
+    'tasks/create' => ['controller' => 'TaskController', 'action' => 'create'],
+    'tasks/edit/(\d+)' => ['controller' => 'TaskController', 'action' => 'edit'],
+  ];
+  ```
+</ParamField>
+
+## Methods
+
+### handleRequest()
+
+Processes an incoming HTTP request and routes it to the appropriate controller action.
+
+```php
+public function handleRequest($requestUri): void
+```
+
+<ParamField path="requestUri" type="string" required>
+  The request URI to be matched against defined routes. Query string parameters are automatically stripped.
+</ParamField>
+
+<ResponseField name="void" type="void">
+  This method does not return a value. It either executes the matched controller action or returns a 404 response.
+</ResponseField>
+
+**Behavior:**
+
+1. Normalizes the URI by removing query strings and trimming slashes
+2. Iterates through defined routes to find a pattern match
+3. When a match is found:
+   - Extracts the controller and action names
+   - Captures any URL parameters from the regex pattern
+   - Instantiates the controller (using `App\Controllers` namespace)
+   - Calls the action method with captured parameters
+4. If no route matches, returns a 404 HTTP response
+
+<Note>
+  Captured URL parameters from regex groups are passed as arguments to the controller action method in the order they appear.
+</Note>
+
+## Usage example
+
+<CodeGroup>
+```php Basic routing
+<?php
+
+use Core\Router;
+
+$routes = [
+  '' => [
+    'controller' => 'TaskController',
+    'action' => 'index'
+  ],
+  'tasks/create' => [
+    'controller' => 'TaskController',
+    'action' => 'create'
+  ],
+  'tasks/edit/(\d+)' => [
+    'controller' => 'TaskController',
+    'action' => 'edit'
+  ],
+  'tasks/delete/(\d+)' => [
+    'controller' => 'TaskController',
+    'action' => 'delete'
+  ]
+];
+
+$router = new Router($routes);
+$router->handleRequest($_SERVER['REQUEST_URI']);
+```
+
+```php With parameters
+<?php
+
+use Core\Router;
+
+// Route pattern with regex capture group
+$routes = [
+  'users/(\d+)/posts/(\d+)' => [
+    'controller' => 'PostController',
+    'action' => 'show'
+  ]
+];
+
+$router = new Router($routes);
+
+// Request to /users/5/posts/42
+// Will call PostController->show(5, 42)
+$router->handleRequest($_SERVER['REQUEST_URI']);
+```
+</CodeGroup>
+
+## How routing works
+
+<Accordion title="Request flow">
+  1. **URI normalization**: The request URI is cleaned by removing query strings (everything after `?`) and trimming leading/trailing slashes
+  
+  2. **Pattern matching**: The router iterates through all defined routes using `preg_match()` to find a matching pattern
+  
+  3. **Parameter extraction**: Any capture groups in the regex pattern are extracted as parameters
+  
+  4. **Controller instantiation**: The router constructs the full controller class name by prepending `App\Controllers\` namespace
+  
+  5. **Action execution**: The specified action method is called on the controller instance using `call_user_func_array()` with extracted parameters
+  
+  6. **404 handling**: If no route matches, a 404 HTTP status code is returned with an error message
+</Accordion>
+
+<Accordion title="Route pattern tips">
+  - Use regex patterns to match dynamic segments: `tasks/(\d+)` matches numeric IDs
+  - Empty string `''` matches the root path `/`
+  - Patterns are wrapped with `^` and `$` anchors automatically
+  - Capture groups become method parameters in the order they appear
+  - You can use any valid PHP regex syntax in patterns
+</Accordion>
+
+## Related
+
+- [Controller](/api/controller) - Learn about controller conventions
+- [Model](/api/model) - Learn about model conventions

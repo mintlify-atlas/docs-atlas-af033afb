@@ -1,0 +1,312 @@
+---
+title: Routing
+description: Learn how to define routes and map URLs to controllers in Patron
+---
+
+Routing is the mechanism that maps incoming HTTP requests to specific controller actions. The Patron framework uses a powerful pattern-matching system to handle URLs flexibly and capture dynamic parameters.
+
+## How routing works
+
+Patron's `Router` class processes every incoming request and matches it against route patterns defined in `config/routes.php`. When a match is found, the router instantiates the appropriate controller and executes the specified action.
+
+<Note>
+  All routes are defined in the `config/routes.php` file, which returns an associative array of patterns and their handlers.
+</Note>
+
+## Defining routes
+
+Routes are defined as key-value pairs where the key is a URL pattern and the value specifies the controller and action:
+
+```php config/routes.php
+return [
+  '' => [
+    'controller' => 'TaskController',
+    'action' => 'index'
+  ],
+  'tasks/create' => [
+    'controller' => 'TaskController',
+    'action' => 'create'
+  ]
+];
+```
+
+### Route anatomy
+
+Each route definition has two parts:
+
+<Steps>
+  <Step title="Pattern (key)">
+    A string or regex pattern that matches against the requested URL path
+  </Step>
+  
+  <Step title="Handler (value)">
+    An array with `controller` and `action` keys that specify which controller method to call
+  </Step>
+</Steps>
+
+## Static routes
+
+Static routes match exact URL paths:
+
+```php
+'tasks/create' => [
+  'controller' => 'TaskController',
+  'action' => 'create'
+]
+```
+
+This route matches: `https://example.com/tasks/create`
+
+<Tip>
+  The root route is defined with an empty string `''` as the pattern.
+</Tip>
+
+## Dynamic routes with parameters
+
+You can capture dynamic segments from URLs using regular expressions:
+
+```php
+'tasks/edit/([0-9]+)' => [
+  'controller' => 'TaskController',
+  'action' => 'edit'
+]
+```
+
+This route matches URLs like:
+- `/tasks/edit/1`
+- `/tasks/edit/42`
+- `/tasks/edit/999`
+
+### Parameter capture
+
+Parameters captured by parentheses in the pattern are automatically passed to the controller action:
+
+<CodeGroup>
+```php routes.php
+'tasks/edit/([0-9]+)' => [
+  'controller' => 'TaskController',
+  'action' => 'edit'
+]
+```
+
+```php TaskController.php
+public function edit($id)
+{
+  $task = Task::find($id);
+  // $id contains the captured parameter
+}
+```
+</CodeGroup>
+
+<Warning>
+  Parameters are passed in the order they appear in the URL pattern. Make sure your controller method parameters match this order.
+</Warning>
+
+## Pattern matching syntax
+
+Patron uses PHP's `preg_match()` function for pattern matching. Here are common patterns:
+
+| Pattern | Description | Example Match |
+|---------|-------------|---------------|
+| `[0-9]+` | One or more digits | `123`, `5`, `9876` |
+| `[a-z]+` | One or more lowercase letters | `hello`, `task` |
+| `[a-zA-Z]+` | One or more letters | `Task`, `hello` |
+| `[a-zA-Z0-9-]+` | Letters, numbers, hyphens | `my-task-1` |
+| `.*` | Any characters | Matches anything |
+
+### Multiple parameters
+
+You can capture multiple parameters in a single route:
+
+```php
+'posts/([0-9]+)/comments/([0-9]+)' => [
+  'controller' => 'CommentController',
+  'action' => 'show'
+]
+```
+
+```php
+public function show($postId, $commentId)
+{
+  // Both parameters are available
+}
+```
+
+## The Router class
+
+Let's examine how the `Router` class processes requests:
+
+```php core/Router.php
+class Router
+{
+  private $routes;
+
+  public function __construct($routes)
+  {
+    $this->routes = $routes;
+  }
+
+  public function handleRequest($requestUri)
+  {
+    // Clean and normalize the URI
+    $uri = strtok($requestUri, '?');
+    $uri = trim($uri, '/');
+
+    // Iterate through defined routes
+    foreach ($this->routes as $pattern => $route) {
+      if (preg_match("#^{$pattern}$#", $uri, $matches)) {
+        $controllerName = $route['controller'];
+        $actionName = $route['action'];
+        $params = array_slice($matches, 1);
+
+        // Instantiate controller and call method
+        $controllerClass = "App\\Controllers\\$controllerName";
+        $controller = new $controllerClass();
+        call_user_func_array([$controller, $actionName], $params);
+        return;
+      }
+    }
+
+    // No route matched, return 404
+    http_response_code(404);
+    echo "404 - Page not found";
+  }
+}
+```
+
+### How the Router works
+
+<Steps>
+  <Step title="URI normalization">
+    The router removes query strings and normalizes slashes from the requested URI
+    
+    ```php
+    $uri = strtok($requestUri, '?');  // Remove query string
+    $uri = trim($uri, '/');            // Remove leading/trailing slashes
+    ```
+  </Step>
+  
+  <Step title="Pattern matching">
+    Each route pattern is tested against the URI using regex
+    
+    ```php
+    preg_match("#^{$pattern}$#", $uri, $matches)
+    ```
+  </Step>
+  
+  <Step title="Parameter extraction">
+    Captured groups from the regex are extracted and prepared
+    
+    ```php
+    $params = array_slice($matches, 1);
+    ```
+  </Step>
+  
+  <Step title="Controller dispatch">
+    The router instantiates the controller and calls the action with parameters
+    
+    ```php
+    $controller = new $controllerClass();
+    call_user_func_array([$controller, $actionName], $params);
+    ```
+  </Step>
+</Steps>
+
+## Complete routing example
+
+Here's a complete example showing all routes for a task management system:
+
+```php config/routes.php
+return [
+  // List all tasks (homepage)
+  '' => [
+    'controller' => 'TaskController',
+    'action' => 'index'
+  ],
+  
+  // Create a new task
+  'tasks/create' => [
+    'controller' => 'TaskController',
+    'action' => 'create'
+  ],
+  
+  // Edit existing task by ID
+  'tasks/edit/([0-9]+)' => [
+    'controller' => 'TaskController',
+    'action' => 'edit'
+  ],
+  
+  // Delete task by ID
+  'tasks/delete/([0-9]+)' => [
+    'controller' => 'TaskController',
+    'action' => 'delete'
+  ]
+];
+```
+
+## Bootstrap process
+
+The router is initialized in `public/index.php`, the entry point for all requests:
+
+```php public/index.php
+use Core\Router;
+
+require_once __DIR__ . '/../vendor/autoload.php';
+
+// Load route definitions
+$routes = require_once '../config/routes.php';
+
+// Create router instance and handle request
+$router = new Router($routes);
+$router->handleRequest($_SERVER['REQUEST_URI']);
+```
+
+<Note>
+  All requests are routed through `public/index.php` via web server configuration (like `.htaccess` for Apache).
+</Note>
+
+## 404 handling
+
+When no route matches the requested URI, Patron returns a 404 response:
+
+```php
+if (!$routeMatched) {
+  http_response_code(404);
+  echo "404 - Page not found";
+}
+```
+
+<Tip>
+  You can customize the 404 response by creating a dedicated error view instead of echoing a simple message.
+</Tip>
+
+## Best practices
+
+<AccordionGroup>
+  <Accordion title="Use specific patterns">
+    Instead of `(.*)` which matches anything, use specific patterns like `([0-9]+)` for IDs or `([a-z-]+)` for slugs. This improves security and prevents unexpected matches.
+  </Accordion>
+  
+  <Accordion title="Order routes from specific to general">
+    Place more specific routes before general ones in your routes array, as the router matches in order.
+  </Accordion>
+  
+  <Accordion title="Use RESTful conventions">
+    Follow REST patterns: `tasks` for listing, `tasks/create` for creating, `tasks/edit/{id}` for editing.
+  </Accordion>
+  
+  <Accordion title="Keep routes simple">
+    Avoid deeply nested routes. If you need complex routing, consider refactoring your controller structure.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Controllers" icon="arrows-split-up-and-left" href="/concepts/controllers">
+    Learn how controllers handle routed requests
+  </Card>
+  <Card title="MVC architecture" icon="diagram-project" href="/concepts/mvc-architecture">
+    Understand the complete request lifecycle
+  </Card>
+</CardGroup>

@@ -1,0 +1,182 @@
+---
+title: Database
+description: Singleton database connection manager using PDO and SQLite
+---
+
+The `Database` class provides a singleton instance for managing database connections throughout your application. It uses PDO (PHP Data Objects) with SQLite.
+
+## Singleton pattern
+
+The Database class implements the singleton pattern to ensure only one database connection exists throughout the application lifecycle. The constructor is private, preventing direct instantiation.
+
+<Note>
+  Always use `Database::getInstance()` to access the database connection. Never attempt to create a new Database instance directly.
+</Note>
+
+## Static methods
+
+### getInstance()
+
+Returns the singleton Database instance, creating it if it doesn't exist.
+
+```php
+public static function getInstance(): Database
+```
+
+<ResponseField name="instance" type="Database">
+  The singleton Database instance with an active SQLite connection.
+</ResponseField>
+
+**Behavior:**
+
+- On first call, creates a new Database instance with SQLite connection
+- On subsequent calls, returns the existing instance
+- The SQLite database file is located at `db/tasks.db` relative to the Database class
+- PDO error mode is set to `PDO::ERRMODE_EXCEPTION` for error handling
+
+## Instance methods
+
+### getConnection()
+
+Returns the underlying PDO connection object.
+
+```php
+public function getConnection(): PDO
+```
+
+<ResponseField name="connection" type="PDO">
+  The active PDO database connection instance.
+</ResponseField>
+
+Use this method when you need direct access to PDO functionality not exposed by the Database class.
+
+### query()
+
+Executes a SQL query and returns the result.
+
+```php
+public function query($sql): PDOStatement
+```
+
+<ParamField path="sql" type="string" required>
+  The SQL query string to execute.
+</ParamField>
+
+<ResponseField name="statement" type="PDOStatement">
+  A PDOStatement object that can be used to fetch results or check execution status.
+</ResponseField>
+
+<Note type="warning">
+  This method executes queries directly without parameter binding. For user input, consider using prepared statements via `getConnection()` to prevent SQL injection vulnerabilities.
+</Note>
+
+## Usage examples
+
+<CodeGroup>
+```php Basic query
+<?php
+
+use DB\Database;
+
+$db = Database::getInstance();
+$result = $db->query('SELECT * FROM tasks');
+$tasks = $result->fetchAll();
+```
+
+```php Using PDO directly
+<?php
+
+use DB\Database;
+
+$db = Database::getInstance();
+$pdo = $db->getConnection();
+
+// Use prepared statements for user input
+$stmt = $pdo->prepare('SELECT * FROM tasks WHERE id = :id');
+$stmt->execute(['id' => $taskId]);
+$task = $stmt->fetch();
+```
+
+```php Insert with query()
+<?php
+
+use DB\Database;
+
+$db = Database::getInstance();
+$db->query("INSERT INTO tasks (description) VALUES ('New task')");
+
+// Get last inserted ID
+$lastId = $db->getConnection()->lastInsertId();
+```
+
+```php Transaction example
+<?php
+
+use DB\Database;
+
+$db = Database::getInstance();
+$pdo = $db->getConnection();
+
+try {
+    $pdo->beginTransaction();
+    
+    $db->query("INSERT INTO tasks (description) VALUES ('Task 1')");
+    $db->query("INSERT INTO tasks (description) VALUES ('Task 2')");
+    
+    $pdo->commit();
+} catch (Exception $e) {
+    $pdo->rollBack();
+    throw $e;
+}
+```
+</CodeGroup>
+
+## Configuration
+
+<Accordion title="Database location">
+  The SQLite database file is located at `db/tasks.db` relative to the Database class file location (`source/db/Database.php`).
+  
+  To use a different database location or type, modify the PDO connection string in the constructor:
+  
+  ```php
+  // SQLite with different path
+  $this->connection = new PDO('sqlite:/path/to/database.db');
+  
+  // MySQL
+  $this->connection = new PDO(
+      'mysql:host=localhost;dbname=mydb',
+      'username',
+      'password'
+  );
+  
+  // PostgreSQL
+  $this->connection = new PDO(
+      'pgsql:host=localhost;dbname=mydb',
+      'username',
+      'password'
+  );
+  ```
+</Accordion>
+
+<Accordion title="Error handling">
+  The Database class sets PDO error mode to `PDO::ERRMODE_EXCEPTION`, which means:
+  
+  - Database errors throw `PDOException` instances
+  - You should wrap database operations in try-catch blocks
+  - Error messages include detailed information about what went wrong
+  
+  ```php
+  try {
+      $db = Database::getInstance();
+      $db->query('SELECT * FROM non_existent_table');
+  } catch (PDOException $e) {
+      error_log('Database error: ' . $e->getMessage());
+      // Handle error appropriately
+  }
+  ```
+</Accordion>
+
+## Related
+
+- [Model](/api/model) - Models use the Database class for persistence
+- [Router](/api/router) - Learn about routing requests

@@ -1,0 +1,300 @@
+---
+title: Controller
+description: Controller conventions and patterns for handling requests in Patron MVC
+---
+
+Controllers handle incoming requests, interact with models, and return views. They act as the bridge between your routes and your application logic.
+
+## Naming conventions
+
+Controllers in Patron MVC follow these conventions:
+
+- **Location**: Place all controllers in `app/Controllers/` directory
+- **Namespace**: Use `App\Controllers` namespace
+- **File naming**: Use PascalCase with `Controller` suffix (e.g., `TaskController.php`)
+- **Class naming**: Match the filename (e.g., `class TaskController`)
+
+```php
+<?php
+
+namespace App\Controllers;
+
+class TaskController
+{
+    // Controller methods
+}
+```
+
+## Controller methods
+
+Controller methods (also called "actions") are public functions that handle specific routes. They typically:
+
+1. Retrieve data from models
+2. Process request data (POST, GET, etc.)
+3. Include a view file to render the response
+
+### Common action patterns
+
+<Accordion title="index - List all resources">
+  The `index` action typically displays a list of all resources.
+  
+  ```php
+  public function index()
+  {
+      $tasks = Task::all();
+      require_once __DIR__ . '/../Views/tasks/index.phtml';
+  }
+  ```
+  
+  **Typical route**: `''` (empty string for root) or `'tasks'`
+</Accordion>
+
+<Accordion title="create - Create a new resource">
+  The `create` action handles both displaying the creation form (GET) and processing the form submission (POST).
+  
+  ```php
+  public function create()
+  {
+      if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+          $task = new Task(null, $_POST['description']);
+          $task->save();
+          header('Location: /');
+      } else {
+          require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+      }
+  }
+  ```
+  
+  **Typical route**: `'tasks/create'`
+</Accordion>
+
+<Accordion title="edit - Update an existing resource">
+  The `edit` action handles both displaying the edit form (GET) and processing the update (POST). It receives the resource ID as a parameter.
+  
+  ```php
+  public function edit($id)
+  {
+      $task = Task::find($id);
+      if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+          $task->description = $_POST['description'];
+          $task->save();
+          header('Location: /');
+      } else {
+          require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+      }
+  }
+  ```
+  
+  **Typical route**: `'tasks/edit/(\d+)'`
+</Accordion>
+
+<Accordion title="delete - Remove a resource">
+  The `delete` action removes a resource and redirects. It receives the resource ID as a parameter.
+  
+  ```php
+  public function delete($id)
+  {
+      $task = Task::find($id);
+      $task->delete();
+      header('Location: /');
+  }
+  ```
+  
+  **Typical route**: `'tasks/delete/(\d+)'`
+</Accordion>
+
+## Request handling
+
+### Accessing request data
+
+Use PHP superglobals to access request data:
+
+```php
+public function create()
+{
+    // Check request method
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        // Access POST data
+        $description = $_POST['description'];
+        
+        // Access GET parameters
+        $filter = $_GET['filter'] ?? 'all';
+        
+        // Access uploaded files
+        $file = $_FILES['upload'];
+    }
+}
+```
+
+### Route parameters
+
+Parameters captured from route patterns are passed as method arguments:
+
+```php
+// Route: 'tasks/edit/(\d+)'
+public function edit($id)
+{
+    // $id contains the captured numeric value
+    $task = Task::find($id);
+}
+
+// Route: 'users/(\d+)/posts/(\d+)'
+public function showPost($userId, $postId)
+{
+    // Multiple parameters in order of capture
+}
+```
+
+## Returning views
+
+Controllers render views by including PHP template files using `require_once`:
+
+```php
+public function index()
+{
+    $tasks = Task::all();
+    
+    // Include view file
+    // Variables in scope are available in the view
+    require_once __DIR__ . '/../Views/tasks/index.phtml';
+}
+```
+
+<Note>
+  Variables defined in the controller method are automatically available in the included view file.
+</Note>
+
+### View file locations
+
+Views are typically located at:
+- **Path**: `app/Views/{resource}/{action}.phtml`
+- **From controller**: `__DIR__ . '/../Views/{resource}/{action}.phtml'`
+
+**Example structure:**
+```
+app/
+├── Controllers/
+│   └── TaskController.php
+└── Views/
+    └── tasks/
+        ├── index.phtml
+        └── task-form.phtml
+```
+
+## Redirects
+
+Use the `header()` function to redirect after processing:
+
+```php
+public function create()
+{
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $task = new Task(null, $_POST['description']);
+        $task->save();
+        
+        // Redirect to home page
+        header('Location: /');
+        exit; // Good practice after redirect
+    }
+}
+```
+
+<Note type="warning">
+  Always call `exit` or `die` after sending a redirect header to prevent further code execution.
+</Note>
+
+## Complete example
+
+<CodeGroup>
+```php TaskController.php
+<?php
+
+namespace App\Controllers;
+
+use App\Models\Task;
+
+class TaskController
+{
+    public function index()
+    {
+        $tasks = Task::all();
+        require_once __DIR__ . '/../Views/tasks/index.phtml';
+    }
+
+    public function create()
+    {
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $task = new Task(null, $_POST['description']);
+            $task->save();
+            header('Location: /');
+        } else {
+            require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+        }
+    }
+
+    public function edit($id)
+    {
+        $task = Task::find($id);
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $task->description = $_POST['description'];
+            $task->save();
+            header('Location: /');
+        } else {
+            require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+        }
+    }
+
+    public function delete($id)
+    {
+        $task = Task::find($id);
+        $task->delete();
+        header('Location: /');
+    }
+}
+```
+
+```php Custom controller
+<?php
+
+namespace App\Controllers;
+
+use App\Models\User;
+
+class UserController
+{
+    public function profile($userId)
+    {
+        $user = User::find($userId);
+        
+        // Pass multiple variables to view
+        $recentActivity = $user->getRecentActivity();
+        $stats = $user->getStats();
+        
+        require_once __DIR__ . '/../Views/users/profile.phtml';
+    }
+    
+    public function search()
+    {
+        $query = $_GET['q'] ?? '';
+        $users = User::search($query);
+        
+        require_once __DIR__ . '/../Views/users/search.phtml';
+    }
+}
+```
+</CodeGroup>
+
+## Best practices
+
+- Keep controllers thin - move complex logic to models or service classes
+- One controller per resource type (tasks, users, posts, etc.)
+- Follow RESTful action naming when possible (index, create, edit, delete)
+- Validate user input before passing to models
+- Use meaningful method names that describe the action
+- Always redirect after POST requests to prevent duplicate submissions
+
+## Related
+
+- [Router](/api/router) - Learn how routes connect to controllers
+- [Model](/api/model) - Learn about working with models
+- [Database](/api/database) - Learn about database access

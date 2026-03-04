@@ -1,0 +1,314 @@
+---
+title: Building your first app
+description: Create a complete CRUD application with Patron MVC from scratch
+---
+
+In this tutorial, you'll build a task management application using Patron MVC. You'll learn how to create routes, controllers, models, and views to handle full CRUD operations.
+
+<Steps>
+
+### Set up your project structure
+
+Create the basic directory structure for your Patron MVC application:
+
+```bash
+mkdir -p app/Controllers app/Models app/Views/tasks config core db public
+```
+
+Your project should have this structure:
+
+```
+project/
+├── app/
+│   ├── Controllers/
+│   ├── Models/
+│   └── Views/
+│       └── tasks/
+├── config/
+├── core/
+├── db/
+└── public/
+```
+
+<Note>
+  The `public/` directory contains the entry point (`index.php`) and should be configured as your web server's document root.
+</Note>
+
+### Create the database table
+
+Connect to your SQLite database and create the tasks table:
+
+```sql
+CREATE TABLE tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  description TEXT NOT NULL
+);
+```
+
+<Tip>
+  You can use the SQLite command line tool: `sqlite3 db/tasks.db < schema.sql`
+</Tip>
+
+### Define your routes
+
+Create `config/routes.php` to map URLs to controller actions:
+
+```php config/routes.php
+<?php
+
+return [
+  '' => [
+    'controller' => 'TaskController',
+    'action' => 'index'
+  ],
+  'tasks/create' => [
+    'controller' => 'TaskController',
+    'action' => 'create'
+  ],
+  'tasks/edit/([0-9]+)' => [
+    'controller' => 'TaskController',
+    'action' => 'edit'
+  ],
+  'tasks/delete/([0-9]+)' => [
+    'controller' => 'TaskController',
+    'action' => 'delete'
+  ]
+];
+```
+
+The router uses regex patterns to capture parameters. For example, `([0-9]+)` captures numeric IDs from the URL.
+
+### Create the model
+
+Create `app/Models/Task.php` to handle database operations:
+
+```php app/Models/Task.php
+<?php
+
+namespace App\Models;
+
+use DB\Database;
+
+class Task
+{
+  public $id;
+  public $description;
+
+  public function __construct($id = null, $description = '')
+  {
+    $this->id = $id;
+    $this->description = $description;
+  }
+
+  protected static function getDB()
+  {
+    return Database::getInstance();
+  }
+
+  public static function all()
+  {
+    $tasks = self::getDB()->query('SELECT * FROM tasks')->fetchAll();
+    return array_map(function ($task) {
+      return new Task($task['id'], $task['description']);
+    }, $tasks);
+  }
+
+  public static function find($id)
+  {
+    $task = self::getDB()->query("SELECT * FROM tasks WHERE id = $id")->fetch();
+    return new Task($task['id'], $task['description']);
+  }
+
+  public function save()
+  {
+    if ($this->id) {
+      self::getDB()->query("UPDATE tasks SET description = '$this->description' WHERE id = $this->id");
+    } else {
+      self::getDB()->query("INSERT INTO tasks (description) VALUES ('$this->description')");
+    }
+  }
+
+  public function delete()
+  {
+    self::getDB()->query("DELETE FROM tasks WHERE id = $this->id");
+  }
+}
+```
+
+<Warning>
+  The code above contains SQL injection vulnerabilities. See the [best practices guide](/guides/best-practices) to learn how to use prepared statements for secure database queries.
+</Warning>
+
+### Build the controller
+
+Create `app/Controllers/TaskController.php` to handle HTTP requests:
+
+```php app/Controllers/TaskController.php
+<?php
+
+namespace App\Controllers;
+
+use App\Models\Task;
+
+class TaskController
+{
+  public function index()
+  {
+    $tasks = Task::all();
+    require_once __DIR__ . '/../Views/tasks/index.phtml';
+  }
+
+  public function create()
+  {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+      $task = new Task(null, $_POST['description']);
+      $task->save();
+      header('Location: /');
+    } else {
+      require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+    }
+  }
+
+  public function edit($id)
+  {
+    $task = Task::find($id);
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+      $task->description = $_POST['description'];
+      $task->save();
+      header('Location: /');
+    } else {
+      require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+    }
+  }
+
+  public function delete($id)
+  {
+    $task = Task::find($id);
+    $task->delete();
+    header('Location: /');
+  }
+}
+```
+
+The controller receives captured URL parameters as method arguments. For example, the `$id` parameter in `edit($id)` comes from the route pattern `tasks/edit/([0-9]+)`.
+
+### Create the views
+
+Create two view files to display your UI.
+
+<CodeGroup>
+
+```php app/Views/tasks/index.phtml
+<h1>Task list</h1>
+<ul>
+  <?php foreach ($tasks as $task): ?>
+    <li>
+      <?= htmlspecialchars($task->description); ?>
+      <a href="/tasks/edit/<?= $task->id; ?>">Edit</a>
+      <a href="/tasks/delete/<?= $task->id; ?>">Delete</a>
+    </li>
+  <?php endforeach; ?>
+</ul>
+<a href="/tasks/create">Create task</a>
+```
+
+```php app/Views/tasks/task-form.phtml
+<h1><?= isset($task) ? 'Edit task' : 'Create task'; ?></h1>
+<form method="POST">
+  <input 
+    type="text" 
+    name="description" 
+    value="<?= isset($task) ? htmlspecialchars($task->description) : ''; ?>" 
+    placeholder="Task description" 
+    required
+  >
+  <button type="submit">Save</button>
+  <a href="/">Cancel</a>
+</form>
+```
+
+</CodeGroup>
+
+<Note>
+  Always use `htmlspecialchars()` when outputting user data to prevent XSS attacks.
+</Note>
+
+### Set up the entry point
+
+Create `public/index.php` as your application's front controller:
+
+```php public/index.php
+<?php
+
+use Core\Router;
+
+require_once __DIR__ . '/../vendor/autoload.php';
+
+spl_autoload_register(function ($class) {
+  $path = "../" . str_replace("\\", "/", $class) . ".php";
+  if (file_exists($path)) {
+    require_once $path;
+  }
+});
+
+$routes = require_once '../config/routes.php';
+
+$router = new Router($routes);
+$router->handleRequest($_SERVER['REQUEST_URI']);
+```
+
+This file loads the routes, instantiates the router, and dispatches the request to the appropriate controller.
+
+### Test your application
+
+Start PHP's built-in development server:
+
+```bash
+cd public
+php -S localhost:8000
+```
+
+Navigate to `http://localhost:8000` in your browser. You should see:
+
+1. **Index page** (`/`) - Lists all tasks
+2. **Create page** (`/tasks/create`) - Form to add new tasks
+3. **Edit page** (`/tasks/edit/1`) - Form to modify existing tasks
+4. **Delete action** (`/tasks/delete/1`) - Removes a task and redirects
+
+<Accordion title="Testing with curl">
+
+You can also test your API endpoints using curl:
+
+```bash
+# View all tasks
+curl http://localhost:8000/
+
+# Create a new task
+curl -X POST http://localhost:8000/tasks/create \
+  -d "description=Buy groceries"
+
+# Edit a task
+curl -X POST http://localhost:8000/tasks/edit/1 \
+  -d "description=Buy groceries and cook dinner"
+
+# Delete a task
+curl http://localhost:8000/tasks/delete/1
+```
+
+</Accordion>
+
+</Steps>
+
+## Next steps
+
+<Card title="Database setup" icon="database" href="/guides/database-setup">
+  Learn about database configuration, connection management, and migrations
+</Card>
+
+<Card title="Routing patterns" icon="route" href="/guides/routing-patterns">
+  Master advanced routing techniques with regex patterns and parameters
+</Card>
+
+<Card title="Best practices" icon="shield-check" href="/guides/best-practices">
+  Secure your application and optimize performance
+</Card>

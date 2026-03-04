@@ -1,97 +1,199 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Patron MVC Documentation"
+description: "A lightweight PHP MVC framework for building web applications with clean architecture patterns"
+mode: "custom"
 ---
 
-## Setting up
+<div className="relative overflow-hidden bg-gradient-to-br from-purple-900 via-purple-800 to-indigo-900 dark:from-[#1a1d27] dark:via-purple-950 dark:to-[#0f1117] py-20">
+  <div className="absolute inset-0 bg-black/20 dark:bg-black/40"></div>
+  <div className="relative max-w-6xl mx-auto px-6 lg:px-8">
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+      <div className="lg:col-span-7">
+        <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-white mb-6">
+          Build Clean Web Apps with Patron MVC
+        </h1>
+        <p className="text-lg sm:text-xl text-purple-100 dark:text-gray-300 mb-8 max-w-2xl">
+          A lightweight PHP framework that brings clarity to your codebase with the MVC pattern, pattern-based routing, and clean database abstractions.
+        </p>
+        <div className="flex flex-wrap gap-4">
+          <a 
+            href="/quickstart"
+            className="inline-flex items-center px-6 py-3 rounded-lg bg-white text-purple-900 font-semibold hover:bg-purple-50 transition-colors no-underline"
+          >
+            Get Started
+            <svg className="ml-2 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+          </a>
+          <a 
+            href="/concepts/mvc-architecture"
+            className="inline-flex items-center px-6 py-3 rounded-lg border border-white/30 bg-white/10 text-white font-semibold hover:bg-white/20 transition-colors no-underline"
+          >
+            Learn MVC Concepts
+          </a>
+        </div>
+      </div>
+      <div className="lg:col-span-5 hidden lg:block">
+        <div className="relative">
+          <div className="absolute -inset-4 bg-gradient-to-r from-purple-600 to-indigo-600 rounded-2xl opacity-20 blur-2xl"></div>
+          <div className="relative bg-gray-900/50 dark:bg-[#0f1117]/80 backdrop-blur-sm rounded-2xl border border-purple-500/30 p-6">
+            <div className="flex items-center gap-2 mb-4">
+              <div className="w-3 h-3 rounded-full bg-red-500"></div>
+              <div className="w-3 h-3 rounded-full bg-yellow-500"></div>
+              <div className="w-3 h-3 rounded-full bg-green-500"></div>
+            </div>
+            <pre className="text-sm text-purple-200"><code>{`<?php
+namespace App\\Controllers;
 
-Get your documentation site up and running in minutes.
+class TaskController
+{
+  public function index()
+  {
+    $tasks = Task::all();
+    require_once __DIR__ 
+      . '/../Views/tasks/index.phtml';
+  }
+}`}</code></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
+<div className="mt-16 mb-16 max-w-5xl mx-auto px-6">
+  <h2 className="text-2xl sm:text-3xl font-semibold text-gray-900 dark:text-white mb-4">
+    Quick Start
+  </h2>
+  <p className="text-base text-gray-600 dark:text-gray-400 mb-8">
+    Get your first MVC application running in minutes.
+  </p>
 
-## Make it yours
+  <Steps>
+    <Step title="Clone the repository">
+      Download Patron MVC to your local environment.
+      
+      ```bash
+      git clone https://github.com/nahudev01/patron-mvc.git
+      cd patron-mvc
+      ```
+    </Step>
 
-Design a docs site that looks great and empowers your users.
+    <Step title="Install dependencies">
+      Set up Composer autoloading for PSR-4 namespace resolution.
+      
+      ```bash
+      composer install
+      ```
+      
+      <Note>
+        Make sure you have PHP 7.4+ and Composer installed on your system.
+      </Note>
+    </Step>
 
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
-  </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
-  </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
-  </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
-  </Card>
-</Columns>
+    <Step title="Configure your web server">
+      Point your web server's document root to the `public/` directory.
+      
+      ```bash
+      # For PHP built-in server (development only)
+      php -S localhost:8000 -t public/
+      ```
+      
+      Open your browser to `http://localhost:8000` to see your application running.
+    </Step>
 
-## Create beautiful pages
+    <Step title="Create your first route">
+      Define a new route in `config/routes.php` and create the corresponding controller method.
+      
+      ```php
+      // config/routes.php
+      return [
+        'hello' => [
+          'controller' => 'HelloController',
+          'action' => 'index'
+        ]
+      ];
+      ```
+      
+      <Tip>
+        Ready to dive deeper? Check out the [Routing Guide](/guides/routing-patterns) for advanced patterns.
+      </Tip>
+    </Step>
+  </Steps>
+</div>
 
-Everything you need to create world-class documentation.
+<div className="mt-16 mb-16 max-w-5xl mx-auto px-6">
+  <h2 className="text-2xl sm:text-3xl font-semibold text-gray-900 dark:text-white mb-4">
+    Core Framework Features
+  </h2>
+  <p className="text-base text-gray-600 dark:text-gray-400 mb-8">
+    Everything you need to build maintainable PHP applications.
+  </p>
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+  <CardGroup cols={2}>
+    <Card title="MVC Architecture" icon="sitemap" href="/concepts/mvc-architecture">
+      Clean separation of concerns with Models, Views, and Controllers for maintainable code.
+    </Card>
+    <Card title="Pattern-Based Routing" icon="route" href="/concepts/routing">
+      Flexible regex-based routing system that maps URLs to controller actions with parameter capture.
+    </Card>
+    <Card title="Database Abstraction" icon="database" href="/concepts/models">
+      PDO-based database layer with singleton pattern for efficient connection management.
+    </Card>
+    <Card title="PSR-4 Autoloading" icon="box" href="/installation">
+      Standard Composer autoloading for clean namespace organization and dependency management.
+    </Card>
+  </CardGroup>
+</div>
 
-## Need inspiration?
+<div className="mt-16 mb-16 max-w-5xl mx-auto px-6">
+  <h2 className="text-2xl sm:text-3xl font-semibold text-gray-900 dark:text-white mb-4">
+    Explore the Documentation
+  </h2>
+  <p className="text-base text-gray-600 dark:text-gray-400 mb-8">
+    Learn how to build applications with Patron MVC.
+  </p>
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+  <CardGroup cols={3}>
+    <Card title="Core Concepts" icon="book-open" href="/concepts/mvc-architecture">
+      Understand the MVC pattern and how Patron implements it.
+    </Card>
+    <Card title="Build Your First App" icon="hammer" href="/guides/first-app">
+      Follow a step-by-step tutorial to create a complete application.
+    </Card>
+    <Card title="API Reference" icon="code" href="/api/router">
+      Explore the complete API documentation for all core classes.
+    </Card>
+    <Card title="Routing Patterns" icon="signs-post" href="/guides/routing-patterns">
+      Master advanced routing with regex patterns and parameters.
+    </Card>
+    <Card title="Database Setup" icon="server" href="/guides/database-setup">
+      Configure database connections and work with models.
+    </Card>
+    <Card title="Best Practices" icon="star" href="/guides/best-practices">
+      Follow proven patterns for secure, maintainable PHP code.
+    </Card>
+  </CardGroup>
+</div>
+
+<div className="mt-16 mb-16 max-w-5xl mx-auto px-6">
+  <div className="relative overflow-hidden rounded-2xl border border-purple-500/30 dark:border-purple-500/20 bg-gradient-to-br from-purple-50 to-indigo-50 dark:from-[#1a1d27] dark:to-purple-950/30 p-8 sm:p-12">
+    <div className="relative">
+      <h2 className="text-2xl sm:text-3xl font-semibold text-gray-900 dark:text-white mb-4">
+        Ready to Start Building?
+      </h2>
+      <p className="text-base text-gray-700 dark:text-gray-300 mb-6 max-w-2xl">
+        Follow our quickstart guide to create your first MVC application in minutes.
+      </p>
+      <a 
+        href="/quickstart"
+        className="inline-flex items-center px-6 py-3 rounded-lg bg-purple-600 dark:bg-purple-700 text-white font-semibold hover:bg-purple-700 dark:hover:bg-purple-600 transition-colors no-underline"
+      >
+        Get Started Now
+        <svg className="ml-2 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
+        </svg>
+      </a>
+    </div>
+  </div>
+</div>

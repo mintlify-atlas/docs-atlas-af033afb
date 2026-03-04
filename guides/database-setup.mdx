@@ -1,0 +1,327 @@
+---
+title: Database setup
+description: Configure SQLite, manage connections, and work with database migrations in Patron MVC
+---
+
+Patron MVC uses SQLite as its default database engine and implements the Singleton pattern for connection management. This guide covers database configuration, connection handling, and table creation.
+
+## Database connection
+
+The `Database` class provides a centralized way to manage database connections throughout your application.
+
+### Connection singleton
+
+The Database class is located at `db/Database.php`:
+
+```php db/Database.php
+<?php
+
+namespace DB;
+
+use PDO;
+
+class Database
+{
+  private static $instance = null;
+  private $connection;
+
+  private function __construct()
+  {
+    $this->connection = new PDO('sqlite:' . __DIR__ . '/../db/tasks.db');
+    $this->connection->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+  }
+
+  public static function getInstance()
+  {
+    if (self::$instance === null) {
+      self::$instance = new Database();
+    }
+    return self::$instance;
+  }
+
+  public function getConnection()
+  {
+    return $this->connection;
+  }
+
+  public function query($sql)
+  {
+    return $this->connection->query($sql);
+  }
+}
+```
+
+<Note>
+  The Singleton pattern ensures only one database connection exists throughout your application's lifetime, preventing connection overhead and potential resource leaks.
+</Note>
+
+### Using the database in models
+
+Access the database connection from your models using the `getInstance()` method:
+
+```php
+namespace App\Models;
+
+use DB\Database;
+
+class Task
+{
+  protected static function getDB()
+  {
+    return Database::getInstance();
+  }
+
+  public static function all()
+  {
+    $tasks = self::getDB()->query('SELECT * FROM tasks')->fetchAll();
+    return array_map(function ($task) {
+      return new Task($task['id'], $task['description']);
+    }, $tasks);
+  }
+}
+```
+
+## SQLite configuration
+
+SQLite stores your entire database in a single file, making it perfect for development and small to medium applications.
+
+### Database file location
+
+By default, Patron MVC creates the database file at `db/tasks.db`. The path is relative to the `Database.php` file:
+
+```php
+$this->connection = new PDO('sqlite:' . __DIR__ . '/../db/tasks.db');
+```
+
+<Tip>
+  For production environments, consider moving your database file outside the web root to prevent direct access.
+</Tip>
+
+### Error handling
+
+The Database class configures PDO to throw exceptions on errors:
+
+```php
+$this->connection->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+```
+
+This means database errors will throw `PDOException` objects that you can catch and handle:
+
+```php
+try {
+  $result = Database::getInstance()->query('SELECT * FROM tasks');
+} catch (PDOException $e) {
+  error_log("Database error: " . $e->getMessage());
+  // Handle the error gracefully
+}
+```
+
+## Creating tables
+
+You need to create database tables before your application can store data.
+
+### Manual table creation
+
+Connect to your SQLite database using the command line:
+
+```bash
+sqlite3 db/tasks.db
+```
+
+Create your tables with SQL statements:
+
+```sql
+CREATE TABLE tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  description TEXT NOT NULL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+<Steps>
+
+### Create a migration script
+
+Create a file named `db/migrations/001_create_tasks.sql`:
+
+```sql db/migrations/001_create_tasks.sql
+CREATE TABLE IF NOT EXISTS tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  description TEXT NOT NULL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_tasks_created_at ON tasks(created_at);
+```
+
+### Run the migration
+
+Execute the migration from the command line:
+
+```bash
+sqlite3 db/tasks.db < db/migrations/001_create_tasks.sql
+```
+
+### Verify the table
+
+Check that your table was created successfully:
+
+```bash
+sqlite3 db/tasks.db "SELECT name FROM sqlite_master WHERE type='table';"
+```
+
+</Steps>
+
+## Advanced database operations
+
+### Using prepared statements
+
+<Warning>
+  The basic `query()` method shown in the Task model is vulnerable to SQL injection. Always use prepared statements for queries with user input.
+</Warning>
+
+Here's how to use prepared statements with the Database class:
+
+```php
+class Task
+{
+  public static function find($id)
+  {
+    $db = self::getDB()->getConnection();
+    $stmt = $db->prepare('SELECT * FROM tasks WHERE id = :id');
+    $stmt->execute(['id' => $id]);
+    $task = $stmt->fetch();
+    return new Task($task['id'], $task['description']);
+  }
+
+  public function save()
+  {
+    $db = self::getDB()->getConnection();
+    
+    if ($this->id) {
+      $stmt = $db->prepare('UPDATE tasks SET description = :description WHERE id = :id');
+      $stmt->execute([
+        'description' => $this->description,
+        'id' => $this->id
+      ]);
+    } else {
+      $stmt = $db->prepare('INSERT INTO tasks (description) VALUES (:description)');
+      $stmt->execute(['description' => $this->description]);
+      $this->id = $db->lastInsertId();
+    }
+  }
+}
+```
+
+### Working with transactions
+
+Use transactions for operations that need to be atomic:
+
+```php
+public function transfer($fromTaskId, $toTaskId, $description)
+{
+  $db = Database::getInstance()->getConnection();
+  
+  try {
+    $db->beginTransaction();
+    
+    // Delete from first task
+    $stmt = $db->prepare('DELETE FROM tasks WHERE id = :id');
+    $stmt->execute(['id' => $fromTaskId]);
+    
+    // Create new task
+    $stmt = $db->prepare('INSERT INTO tasks (description) VALUES (:description)');
+    $stmt->execute(['description' => $description]);
+    
+    $db->commit();
+  } catch (Exception $e) {
+    $db->rollBack();
+    throw $e;
+  }
+}
+```
+
+### Connection pooling
+
+Since the Database class uses the Singleton pattern, you automatically get connection reuse:
+
+```php
+// These calls use the same connection
+$db1 = Database::getInstance();
+$db2 = Database::getInstance();
+
+var_dump($db1 === $db2); // true
+```
+
+## Database file permissions
+
+Ensure your web server has proper permissions to access the database file:
+
+```bash
+# Make sure the database file is writable
+chmod 664 db/tasks.db
+
+# Make sure the db directory is writable (for journal files)
+chmod 775 db
+```
+
+<Note>
+  SQLite creates temporary journal files in the same directory as your database file. The web server needs write access to the directory, not just the file.
+</Note>
+
+## Backup and restore
+
+### Create a backup
+
+Since SQLite uses a single file, backups are straightforward:
+
+```bash
+cp db/tasks.db db/backups/tasks-$(date +%Y%m%d).db
+```
+
+### Restore from backup
+
+```bash
+cp db/backups/tasks-20260304.db db/tasks.db
+```
+
+## Switching databases
+
+To use a different database engine like MySQL or PostgreSQL, modify the PDO connection string in the Database constructor:
+
+<CodeGroup>
+
+```php MySQL
+private function __construct()
+{
+  $dsn = 'mysql:host=localhost;dbname=patron;charset=utf8mb4';
+  $this->connection = new PDO($dsn, 'username', 'password');
+  $this->connection->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+}
+```
+
+```php PostgreSQL
+private function __construct()
+{
+  $dsn = 'pgsql:host=localhost;dbname=patron';
+  $this->connection = new PDO($dsn, 'username', 'password');
+  $this->connection->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+}
+```
+
+```php SQLite (default)
+private function __construct()
+{
+  $this->connection = new PDO('sqlite:' . __DIR__ . '/../db/tasks.db');
+  $this->connection->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+}
+```
+
+</CodeGroup>
+
+## Next steps
+
+<Card title="Best practices" icon="shield-check" href="/guides/best-practices">
+  Learn about SQL injection prevention and secure database queries
+</Card>

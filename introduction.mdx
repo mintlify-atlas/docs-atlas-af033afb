@@ -1,0 +1,193 @@
+---
+title: Introduction to Patron MVC
+description: A lightweight PHP MVC framework for building maintainable web applications
+---
+
+## What is Patron MVC?
+
+Patron MVC is a lightweight PHP framework that implements the Model-View-Controller (MVC) architectural pattern. It provides a clean, organized structure for building web applications with clear separation of concerns.
+
+<Note>
+Patron MVC is designed for developers who want the benefits of MVC architecture without the complexity of larger frameworks like Laravel or Symfony.
+</Note>
+
+## What is MVC?
+
+The MVC (Model-View-Controller) pattern divides your application into three interconnected components:
+
+<Steps>
+  <Step title="Model">
+    Represents your application's data and business logic. The Model handles data access, management, and modifications independently of how data is presented to users.
+    
+    **Examples:** Database connections, API integrations, XML files
+  </Step>
+  
+  <Step title="View">
+    Handles the presentation layer and user interface. Views display information to users but contain no business logic or direct data access.
+    
+    **Examples:** HTML templates, mobile app interfaces, CLI outputs
+  </Step>
+  
+  <Step title="Controller">
+    Acts as the intermediary between Models and Views. Controllers receive user requests, interact with Models to process data, and send information to Views for display.
+    
+    **Examples:** Request handlers, business logic coordinators, application flow managers
+  </Step>
+</Steps>
+
+## How MVC works
+
+Here's the typical flow in an MVC application:
+
+1. **User interaction:** A user clicks a link or submits a form in the View
+2. **Controller receives request:** The Controller is notified of the user's action
+3. **Model processing:** The Controller calls Model methods to fetch or modify data
+4. **View update:** The Controller passes the processed data to the View
+5. **User sees result:** The updated View is displayed to the user
+
+<Card title="Example: Editing a task" icon="code">
+```php
+// View - User clicks edit link
+<a href="/tasks/edit/<?= $task->id; ?>">Editar</a>
+
+// Route - Maps URL to controller action
+'tasks/edit/([0-9]+)' => [
+  'controller' => 'TaskController',
+  'action' => 'edit'
+]
+
+// Controller - Handles the request
+class TaskController
+{
+  public function edit($id)
+  {
+    $task = Task::find($id);
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+      $task->description = $_POST['description'];
+      $task->save();
+      header('Location: /');
+    } else {
+      require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+    }
+  }
+}
+
+// Model - Interacts with database
+class Task
+{
+  public function save()
+  {
+    if ($this->id) {
+      self::getDB()->query("UPDATE tasks SET description = '$this->description' WHERE id = $this->id");
+    } else {
+      self::getDB()->query("INSERT INTO tasks (description) VALUES ('$this->description')");
+    }
+  }
+}
+```
+</Card>
+
+## Why use Patron MVC?
+
+<CardGroup cols={2}>
+  <Card title="Separation of concerns" icon="layer-group">
+    Each component has a specific function, making development and maintenance easier
+  </Card>
+  
+  <Card title="Reusability" icon="recycle">
+    Components can be reused across different parts of your application
+  </Card>
+  
+  <Card title="Testability" icon="flask">
+    Each component can be tested independently for better code quality
+  </Card>
+  
+  <Card title="Flexibility" icon="wand-magic-sparkles">
+    Modify your application without affecting other components
+  </Card>
+</CardGroup>
+
+## Key features
+
+### Simple routing system
+
+Define routes using regex patterns with parameter capture:
+
+```php
+return [
+  '' => [
+    'controller' => 'TaskController',
+    'action' => 'index'
+  ],
+  'tasks/edit/([0-9]+)' => [
+    'controller' => 'TaskController',
+    'action' => 'edit'
+  ]
+];
+```
+
+### PSR-4 autoloading
+
+Patron MVC follows PSR-4 standards for class autoloading:
+
+```json
+{
+  "autoload": {
+    "psr-4": {
+      "App\\": "app/",
+      "DB\\": "db/",
+      "Core\\": "core/"
+    }
+  }
+}
+```
+
+### SQLite database support
+
+Built-in database class using PDO with singleton pattern:
+
+```php
+class Database
+{
+  private static $instance = null;
+  
+  public static function getInstance()
+  {
+    if (self::$instance === null) {
+      self::$instance = new Database();
+    }
+    return self::$instance;
+  }
+}
+```
+
+### Clean controller structure
+
+Controllers are simple PHP classes with action methods:
+
+```php
+class TaskController
+{
+  public function index()
+  {
+    $tasks = Task::all();
+    require_once __DIR__ . '/../Views/tasks/index.phtml';
+  }
+}
+```
+
+<Tip>
+Patron MVC is perfect for learning MVC concepts, building small to medium projects, or creating prototypes quickly.
+</Tip>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/installation">
+    Get Patron MVC installed on your system
+  </Card>
+  
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Build your first application in minutes
+  </Card>
+</CardGroup>

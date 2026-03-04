@@ -1,80 +1,754 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: Quickstart
+description: Build your first application with Patron MVC in minutes
 ---
 
-## Get started in three steps
+## Overview
 
-Get your documentation site running locally and make your first customization.
+In this quickstart guide, you'll build a simple task management application that demonstrates the core concepts of Patron MVC. You'll learn how to:
 
-### Step 1: Set up your local environment
+- Set up routes
+- Create controllers
+- Build models
+- Design views
+- Connect everything together
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
+<Note>
+This guide assumes you've already completed the [installation steps](/installation). If not, please install Patron MVC first.
+</Note>
+
+## Step 1: Clone and setup
+
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/ngarcia-dev/patron-mvc.git
+    cd patron-mvc
+    ```
+  </Step>
+  
+  <Step title="Install dependencies">
+    ```bash
+    composer install
+    ```
     
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
+    This generates the autoloader that the framework needs to function.
+  </Step>
+  
+  <Step title="Start the development server">
+    ```bash
+    php -S localhost:8000 -t public
+    ```
     
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
+    <Tip>
+    Keep this terminal window open while developing. The server needs to run continuously.
+    </Tip>
+  </Step>
+  
+  <Step title="Verify it's running">
+    Open your browser and navigate to `http://localhost:8000`
     
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
+    You should see the task list application.
+  </Step>
+</Steps>
+
+## Step 2: Understanding the application flow
+
+Let's examine how a request flows through the Patron MVC framework:
+
+```
+User Request → Front Controller → Router → Controller → Model → Database
+                                                ↓
+                                              View → Response
+```
+
+<Accordion title="1. Front controller receives request">
+  All requests go through `public/index.php`, the front controller:
+  
+  ```php
+  <?php
+  
+  use Core\Router;
+  
+  require_once __DIR__ . '/../vendor/autoload.php';
+  
+  spl_autoload_register(function ($class) {
+    $path = "../" . str_replace("\\", "/", $class) . ".php";
+    if (file_exists($path)) {
+      require_once $path;
+    }
+  });
+  
+  $routes = require_once '../config/routes.php';
+  
+  $router = new Router($routes);
+  $router->handleRequest($_SERVER['REQUEST_URI']);
+  ```
+  
+  This file:
+  - Loads the Composer autoloader
+  - Sets up additional autoloading
+  - Loads route definitions
+  - Creates a router and handles the request
 </Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
+<Accordion title="2. Router matches the URL">
+  The router in `core/Router.php` matches URLs to controller actions:
+  
+  ```php
+  public function handleRequest($requestUri)
+  {
+    // Clean and normalize the URI
+    $uri = strtok($requestUri, '?');
+    $uri = trim($uri, '/');
+  
+    // Iterate through defined routes
+    foreach ($this->routes as $pattern => $route) {
+      if (preg_match("#^{$pattern}$#", $uri, $matches)) {
+        $controllerName = $route['controller'];
+        $actionName = $route['action'];
+        $params = array_slice($matches, 1);
+  
+        // Create controller instance and call method
+        $controllerClass = "App\\Controllers\\$controllerName";
+        $controller = new $controllerClass();
+        call_user_func_array([$controller, $actionName], $params);
+        return;
+      }
+    }
+  
+    // No route matched - return 404
+    http_response_code(404);
+    echo "404 - Página no encontrada";
+  }
+  ```
 </Accordion>
+
+<Accordion title="3. Controller processes the request">
+  Controllers coordinate between models and views:
+  
+  ```php
+  class TaskController
+  {
+    public function index()
+    {
+      $tasks = Task::all();
+      require_once __DIR__ . '/../Views/tasks/index.phtml';
+    }
+  }
+  ```
+</Accordion>
+
+<Accordion title="4. Model interacts with database">
+  Models handle data operations:
+  
+  ```php
+  class Task
+  {
+    public static function all()
+    {
+      $tasks = self::getDB()->query('SELECT * FROM tasks')->fetchAll();
+      return array_map(function ($task) {
+        return new Task($task['id'], $task['description']);
+      }, $tasks);
+    }
+  }
+  ```
+</Accordion>
+
+<Accordion title="5. View renders the response">
+  Views display data to the user:
+  
+  ```php
+  <h1>Lista de tareas</h1>
+  <ul>
+    <?php foreach ($tasks as $task): ?>
+      <li>
+        <?= $task->description; ?>
+        <a href="/tasks/edit/<?= $task->id; ?>">Editar</a>
+        <a href="/tasks/delete/<?= $task->id; ?>">Eliminar</a>
+      </li>
+    <?php endforeach; ?>
+  </ul>
+  ```
+</Accordion>
+
+## Step 3: Define your routes
+
+Routes map URLs to controller actions. Open `config/routes.php`:
+
+```php
+return [
+  '' => [
+    'controller' => 'TaskController',
+    'action' => 'index'
+  ],
+  'tasks/create' => [
+    'controller' => 'TaskController',
+    'action' => 'create'
+  ],
+  'tasks/edit/([0-9]+)' => [
+    'controller' => 'TaskController',
+    'action' => 'edit'
+  ],
+  'tasks/delete/([0-9]+)' => [
+    'controller' => 'TaskController',
+    'action' => 'delete'
+  ]
+];
+```
+
+<Note>
+Route patterns use regex. The `([0-9]+)` pattern captures numeric parameters from the URL, which are passed to controller methods.
+</Note>
+
+### Route pattern examples
+
+<CodeGroup>
+```php Simple route
+// Matches: /about
+'about' => [
+  'controller' => 'PageController',
+  'action' => 'about'
+]
+```
+
+```php Route with numeric parameter
+// Matches: /users/123
+// Captures: 123
+'users/([0-9]+)' => [
+  'controller' => 'UserController',
+  'action' => 'show'
+]
+```
+
+```php Route with multiple parameters
+// Matches: /posts/42/comments/7
+// Captures: 42, 7
+'posts/([0-9]+)/comments/([0-9]+)' => [
+  'controller' => 'CommentController',
+  'action' => 'show'
+]
+```
+
+```php Route with alphanumeric parameter
+// Matches: /products/abc123
+// Captures: abc123
+'products/([a-zA-Z0-9]+)' => [
+  'controller' => 'ProductController',
+  'action' => 'show'
+]
+```
+</CodeGroup>
+
+## Step 4: Create a controller
+
+Controllers receive requests and coordinate between models and views. Here's the TaskController from `app/Controllers/TaskController.php`:
+
+```php
+<?php
+
+namespace App\Controllers;
+
+use App\Models\Task;
+
+class TaskController
+{
+  public function index()
+  {
+    $tasks = Task::all();
+    require_once __DIR__ . '/../Views/tasks/index.phtml';
+  }
+
+  public function create()
+  {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+      $task = new Task(null, $_POST['description']);
+      $task->save();
+      header('Location: /');
+    } else {
+      require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+    }
+  }
+
+  public function edit($id)
+  {
+    $task = Task::find($id);
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+      $task->description = $_POST['description'];
+      $task->save();
+      header('Location: /');
+    } else {
+      require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+    }
+  }
+
+  public function delete($id)
+  {
+    $task = Task::find($id);
+    $task->delete();
+    header('Location: /');
+  }
+}
+```
+
+### Controller method breakdown
+
+<Accordion title="index() - Display all tasks">
+  ```php
+  public function index()
+  {
+    $tasks = Task::all();
+    require_once __DIR__ . '/../Views/tasks/index.phtml';
+  }
+  ```
+  
+  1. Calls `Task::all()` to fetch all tasks from the database
+  2. Includes the view template which has access to `$tasks`
+</Accordion>
+
+<Accordion title="create() - Create new task">
+  ```php
+  public function create()
+  {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+      $task = new Task(null, $_POST['description']);
+      $task->save();
+      header('Location: /');
+    } else {
+      require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+    }
+  }
+  ```
+  
+  1. **GET request:** Shows the creation form
+  2. **POST request:** Creates new task, saves it, redirects to home
+</Accordion>
+
+<Accordion title="edit($id) - Edit existing task">
+  ```php
+  public function edit($id)
+  {
+    $task = Task::find($id);
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+      $task->description = $_POST['description'];
+      $task->save();
+      header('Location: /');
+    } else {
+      require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+    }
+  }
+  ```
+  
+  1. Fetches the task by ID
+  2. **GET request:** Shows edit form with existing data
+  3. **POST request:** Updates task, saves it, redirects to home
+</Accordion>
+
+<Accordion title="delete($id) - Delete task">
+  ```php
+  public function delete($id)
+  {
+    $task = Task::find($id);
+    $task->delete();
+    header('Location: /');
+  }
+  ```
+  
+  1. Finds the task by ID
+  2. Calls the model's delete method
+  3. Redirects to home page
+</Accordion>
+
+<Tip>
+Controller methods that receive parameters (like `$id`) get them from route patterns. The router extracts these values from the URL.
+</Tip>
+
+## Step 5: Build a model
+
+Models represent your data and handle database operations. Here's the Task model from `app/Models/Task.php`:
+
+```php
+<?php
+
+namespace App\Models;
+
+use DB\Database;
+
+class Task
+{
+  public $id;
+  public $description;
+
+  public function __construct($id = null, $description = '')
+  {
+    $this->id = $id;
+    $this->description = $description;
+  }
+
+  protected static function getDB()
+  {
+    return Database::getInstance();
+  }
+
+  public static function all()
+  {
+    $tasks = self::getDB()->query('SELECT * FROM tasks')->fetchAll();
+    return array_map(function ($task) {
+      return new Task($task['id'], $task['description']);
+    }, $tasks);
+  }
+
+  public static function find($id)
+  {
+    $task = self::getDB()->query("SELECT * FROM tasks WHERE id = $id")->fetch();
+    return new Task($task['id'], $task['description']);
+  }
+
+  public function save()
+  {
+    if ($this->id) {
+      self::getDB()->query("UPDATE tasks SET description = '$this->description' WHERE id = $this->id");
+    } else {
+      self::getDB()->query("INSERT INTO tasks (description) VALUES ('$this->description')");
+    }
+  }
+
+  public function delete()
+  {
+    self::getDB()->query("DELETE FROM tasks WHERE id = $this->id");
+  }
+}
+```
+
+<Warning>
+The example code uses string interpolation in SQL queries for simplicity. In production, always use prepared statements to prevent SQL injection:
+
+```php
+public function save()
+{
+  $db = self::getDB()->getConnection();
+  if ($this->id) {
+    $stmt = $db->prepare("UPDATE tasks SET description = ? WHERE id = ?");
+    $stmt->execute([$this->description, $this->id]);
+  } else {
+    $stmt = $db->prepare("INSERT INTO tasks (description) VALUES (?)");
+    $stmt->execute([$this->description]);
+  }
+}
+```
+</Warning>
+
+### Database singleton pattern
+
+The Database class in `db/Database.php` uses the singleton pattern:
+
+```php
+class Database
+{
+  private static $instance = null;
+  private $connection;
+
+  private function __construct()
+  {
+    $this->connection = new PDO('sqlite:' . __DIR__ . '/../db/tasks.db');
+    $this->connection->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+  }
+
+  public static function getInstance()
+  {
+    if (self::$instance === null) {
+      self::$instance = new Database();
+    }
+    return self::$instance;
+  }
+
+  public function query($sql)
+  {
+    return $this->connection->query($sql);
+  }
+}
+```
+
+<Note>
+The singleton pattern ensures only one database connection exists throughout your application's lifecycle.
+</Note>
+
+## Step 6: Create views
+
+Views are templates that display data to users. They're plain PHP files with HTML.
+
+### List view: `app/Views/tasks/index.phtml`
+
+```php
+<h1>Lista de tareas</h1>
+<ul>
+  <?php foreach ($tasks as $task): ?>
+    <li>
+      <?= $task->description; ?>
+      <a href="/tasks/edit/<?= $task->id; ?>">Editar</a>
+      <a href="/tasks/delete/<?= $task->id; ?>">Eliminar</a>
+    </li>
+  <?php endforeach; ?>
+</ul>
+<a href="/tasks/create">Crear tarea</a>
+```
+
+### Form view: `app/Views/tasks/task-form.phtml`
+
+```php
+<h1><?= isset($task) ? 'Editar tarea' : 'Crear tarea'; ?></h1>
+<form method="POST">
+  <input 
+    type="text" 
+    name="description" 
+    value="<?= isset($task) ? $task->description : ''; ?>" 
+    placeholder="descripcion" 
+    required
+  >
+  <button type="submit">Guardar</button>
+  <a href="/">Cancelar</a>
+</form>
+```
+
+<Tip>
+The form view is reused for both creating and editing tasks. It checks if `$task` exists to determine which mode it's in.
+</Tip>
+
+## Step 7: Test your application
+
+Now let's test the complete workflow:
+
+<Steps>
+  <Step title="View all tasks">
+    Navigate to `http://localhost:8000`
+    
+    You should see the task list page (initially empty).
+  </Step>
+  
+  <Step title="Create a task">
+    1. Click "Crear tarea"
+    2. Enter a task description
+    3. Click "Guardar"
+    
+    You'll be redirected to the home page with your new task visible.
+  </Step>
+  
+  <Step title="Edit a task">
+    1. Click "Editar" next to a task
+    2. Modify the description
+    3. Click "Guardar"
+    
+    The task should be updated on the home page.
+  </Step>
+  
+  <Step title="Delete a task">
+    Click "Eliminar" next to a task
+    
+    The task should be removed from the list.
+  </Step>
+</Steps>
+
+## Understanding the complete flow
+
+Let's trace what happens when you edit a task:
+
+<Steps>
+  <Step title="User clicks edit link">
+    ```php
+    <a href="/tasks/edit/<?= $task->id; ?>">Editar</a>
+    ```
+    
+    Generates URL: `/tasks/edit/1`
+  </Step>
+  
+  <Step title="Router matches the URL">
+    ```php
+    'tasks/edit/([0-9]+)' => [
+      'controller' => 'TaskController',
+      'action' => 'edit'
+    ]
+    ```
+    
+    - Pattern matches `/tasks/edit/1`
+    - Captures `1` as parameter
+    - Routes to `TaskController::edit(1)`
+  </Step>
+  
+  <Step title="Controller fetches task">
+    ```php
+    public function edit($id)
+    {
+      $task = Task::find($id);
+      // ...
+    }
+    ```
+    
+    Calls model to fetch task with ID 1
+  </Step>
+  
+  <Step title="Model queries database">
+    ```php
+    public static function find($id)
+    {
+      $task = self::getDB()->query("SELECT * FROM tasks WHERE id = $id")->fetch();
+      return new Task($task['id'], $task['description']);
+    }
+    ```
+    
+    Returns Task object with data from database
+  </Step>
+  
+  <Step title="Controller loads view">
+    ```php
+    require_once __DIR__ . '/../Views/tasks/task-form.phtml';
+    ```
+    
+    View has access to `$task` variable
+  </Step>
+  
+  <Step title="View displays form">
+    ```php
+    <input 
+      type="text" 
+      name="description" 
+      value="<?= isset($task) ? $task->description : ''; ?>" 
+    >
+    ```
+    
+    Form is pre-filled with existing task data
+  </Step>
+  
+  <Step title="User submits form">
+    Form posts to same URL: `/tasks/edit/1`
+  </Step>
+  
+  <Step title="Controller saves changes">
+    ```php
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+      $task->description = $_POST['description'];
+      $task->save();
+      header('Location: /');
+    }
+    ```
+    
+    Updates task and redirects to home
+  </Step>
+</Steps>
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
-
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Add new features" icon="code">
+    Try adding these features to practice:
+    - Task completion status
+    - Due dates
+    - Task categories
+    - User authentication
+  </Card>
+  
+  <Card title="Improve security" icon="shield">
+    - Use prepared statements in models
+    - Add CSRF protection
+    - Validate user input
+    - Sanitize output
+  </Card>
+  
+  <Card title="Enhance views" icon="palette">
+    - Add CSS styling
+    - Create a layout template
+    - Add JavaScript interactivity
+    - Implement flash messages
+  </Card>
+  
+  <Card title="Expand functionality" icon="rocket">
+    - Add pagination
+    - Implement search
+    - Create an API
+    - Add file uploads
+  </Card>
 </CardGroup>
 
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>
+## Common patterns
+
+<Accordion title="Creating a new resource">
+  To add a new resource (e.g., users), follow these steps:
+  
+  1. **Create the model:** `app/Models/User.php`
+  2. **Create the controller:** `app/Controllers/UserController.php`
+  3. **Create views:** `app/Views/users/`
+  4. **Add routes:** Update `config/routes.php`
+  
+  Follow the same patterns used in the Task model and controller.
+</Accordion>
+
+<Accordion title="Adding middleware">
+  To add authentication or other middleware, modify `core/Router.php` to check conditions before dispatching to controllers:
+  
+  ```php
+  public function handleRequest($requestUri)
+  {
+    // ... existing code ...
+    
+    if (preg_match("#^{$pattern}$#", $uri, $matches)) {
+      // Check authentication
+      if ($this->requiresAuth($route) && !$this->isAuthenticated()) {
+        header('Location: /login');
+        return;
+      }
+      
+      // ... rest of dispatching code ...
+    }
+  }
+  ```
+</Accordion>
+
+<Accordion title="Working with sessions">
+  Add session support in `public/index.php`:
+  
+  ```php
+  session_start();
+  
+  // ... rest of code ...
+  ```
+  
+  Then use `$_SESSION` in your controllers:
+  
+  ```php
+  public function login()
+  {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+      // Validate credentials
+      $_SESSION['user_id'] = $user->id;
+      header('Location: /');
+    }
+  }
+  ```
+</Accordion>
+
+<Tip>
+Patron MVC gives you a solid foundation. You can extend it with your own features while maintaining the clean MVC architecture.
+</Tip>
+
+## Troubleshooting
+
+<Accordion title="Changes not reflecting">
+  - Clear your browser cache
+  - Make sure you saved the file
+  - Restart the PHP development server
+  - Check for PHP syntax errors in terminal
+</Accordion>
+
+<Accordion title="404 on all routes except homepage">
+  - Verify routes are defined in `config/routes.php`
+  - Check route patterns match your URL
+  - Ensure controller and action names are correct
+</Accordion>
+
+<Accordion title="Blank page with no errors">
+  - Check PHP error logs
+  - Enable error display: Add `error_reporting(E_ALL); ini_set('display_errors', 1);` to `public/index.php`
+  - Look for syntax errors in your PHP files
+</Accordion>
+
+Congratulations! You've built your first application with Patron MVC and understand the fundamentals of the MVC pattern.

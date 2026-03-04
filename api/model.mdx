@@ -1,0 +1,519 @@
+---
+title: Model
+description: Model conventions and patterns for database interaction in Patron MVC
+---
+
+Models represent your application's data and business logic. They handle database operations and provide an object-oriented interface for working with records.
+
+## Naming conventions
+
+Models in Patron MVC follow these conventions:
+
+- **Location**: Place all models in `app/Models/` directory
+- **Namespace**: Use `App\Models` namespace
+- **File naming**: Use PascalCase singular form (e.g., `Task.php`, `User.php`)
+- **Class naming**: Match the filename (e.g., `class Task`)
+- **Table naming**: Typically lowercase plural (e.g., `tasks` table for `Task` model)
+
+```php
+<?php
+
+namespace App\Models;
+
+use DB\Database;
+
+class Task
+{
+    // Model properties and methods
+}
+```
+
+## Properties
+
+Model properties typically correspond to database table columns. Define them as public properties:
+
+```php
+class Task
+{
+    public $id;
+    public $description;
+    
+    public function __construct($id = null, $description = '')
+    {
+        $this->id = $id;
+        $this->description = $description;
+    }
+}
+```
+
+<Note>
+  Public properties allow easy access from controllers and views. The constructor should accept parameters for all properties.
+</Note>
+
+## Database access
+
+Models access the database through the Database singleton:
+
+```php
+protected static function getDB()
+{
+    return Database::getInstance();
+}
+```
+
+This protected method provides a convenient way to access the database connection in your model methods.
+
+## Static methods
+
+Static methods operate on collections of records or retrieve records from the database.
+
+### all()
+
+Retrieves all records from the database table.
+
+```php
+public static function all(): array
+```
+
+<ResponseField name="records" type="array">
+  An array of model instances, one for each record in the table.
+</ResponseField>
+
+**Example implementation:**
+
+```php
+public static function all()
+{
+    $tasks = self::getDB()->query('SELECT * FROM tasks')->fetchAll();
+    return array_map(function ($task) {
+        return new Task($task['id'], $task['description']);
+    }, $tasks);
+}
+```
+
+**Usage:**
+
+```php
+$tasks = Task::all();
+foreach ($tasks as $task) {
+    echo $task->description;
+}
+```
+
+### find()
+
+Retrieves a single record by its ID.
+
+```php
+public static function find($id): ?Model
+```
+
+<ParamField path="id" type="int|string" required>
+  The primary key value of the record to retrieve.
+</ParamField>
+
+<ResponseField name="record" type="Model|null">
+  A model instance for the found record, or null if not found.
+</ResponseField>
+
+**Example implementation:**
+
+```php
+public static function find($id)
+{
+    $task = self::getDB()->query("SELECT * FROM tasks WHERE id = $id")->fetch();
+    return new Task($task['id'], $task['description']);
+}
+```
+
+**Usage:**
+
+```php
+$task = Task::find(1);
+echo $task->description;
+```
+
+<Note type="warning">
+  The example implementation shown is vulnerable to SQL injection. In production, use prepared statements with parameter binding.
+</Note>
+
+## Instance methods
+
+Instance methods operate on individual model instances.
+
+### save()
+
+Persists the model instance to the database. Creates a new record if the ID is null, otherwise updates the existing record.
+
+```php
+public function save(): void
+```
+
+**Example implementation:**
+
+```php
+public function save()
+{
+    if ($this->id) {
+        // Update existing record
+        self::getDB()->query(
+            "UPDATE tasks SET description = '$this->description' WHERE id = $this->id"
+        );
+    } else {
+        // Insert new record
+        self::getDB()->query(
+            "INSERT INTO tasks (description) VALUES ('$this->description')"
+        );
+    }
+}
+```
+
+**Usage:**
+
+```php
+// Create new record
+$task = new Task(null, 'New task');
+$task->save();
+
+// Update existing record
+$task = Task::find(1);
+$task->description = 'Updated description';
+$task->save();
+```
+
+### delete()
+
+Removes the record from the database.
+
+```php
+public function delete(): void
+```
+
+**Example implementation:**
+
+```php
+public function delete()
+{
+    self::getDB()->query("DELETE FROM tasks WHERE id = $this->id");
+}
+```
+
+**Usage:**
+
+```php
+$task = Task::find(1);
+$task->delete();
+```
+
+## Complete example
+
+<CodeGroup>
+```php Task.php
+<?php
+
+namespace App\Models;
+
+use DB\Database;
+
+class Task
+{
+    public $id;
+    public $description;
+
+    public function __construct($id = null, $description = '')
+    {
+        $this->id = $id;
+        $this->description = $description;
+    }
+
+    protected static function getDB()
+    {
+        return Database::getInstance();
+    }
+
+    public static function all()
+    {
+        $tasks = self::getDB()->query('SELECT * FROM tasks')->fetchAll();
+        return array_map(function ($task) {
+            return new Task($task['id'], $task['description']);
+        }, $tasks);
+    }
+
+    public static function find($id)
+    {
+        $task = self::getDB()->query("SELECT * FROM tasks WHERE id = $id")->fetch();
+        return new Task($task['id'], $task['description']);
+    }
+
+    public function save()
+    {
+        if ($this->id) {
+            self::getDB()->query(
+                "UPDATE tasks SET description = '$this->description' WHERE id = $this->id"
+            );
+        } else {
+            self::getDB()->query(
+                "INSERT INTO tasks (description) VALUES ('$this->description')"
+            );
+        }
+    }
+
+    public function delete()
+    {
+        self::getDB()->query("DELETE FROM tasks WHERE id = $this->id");
+    }
+}
+```
+
+```php User.php (Extended example)
+<?php
+
+namespace App\Models;
+
+use DB\Database;
+
+class User
+{
+    public $id;
+    public $name;
+    public $email;
+    public $created_at;
+
+    public function __construct($id = null, $name = '', $email = '', $created_at = null)
+    {
+        $this->id = $id;
+        $this->name = $name;
+        $this->email = $email;
+        $this->created_at = $created_at;
+    }
+
+    protected static function getDB()
+    {
+        return Database::getInstance();
+    }
+
+    public static function all()
+    {
+        $users = self::getDB()->query('SELECT * FROM users')->fetchAll();
+        return array_map(function ($user) {
+            return new User(
+                $user['id'],
+                $user['name'],
+                $user['email'],
+                $user['created_at']
+            );
+        }, $users);
+    }
+
+    public static function find($id)
+    {
+        $stmt = self::getDB()->getConnection()->prepare(
+            'SELECT * FROM users WHERE id = :id'
+        );
+        $stmt->execute(['id' => $id]);
+        $user = $stmt->fetch();
+        
+        if (!$user) {
+            return null;
+        }
+        
+        return new User(
+            $user['id'],
+            $user['name'],
+            $user['email'],
+            $user['created_at']
+        );
+    }
+    
+    // Custom query method
+    public static function findByEmail($email)
+    {
+        $stmt = self::getDB()->getConnection()->prepare(
+            'SELECT * FROM users WHERE email = :email'
+        );
+        $stmt->execute(['email' => $email]);
+        $user = $stmt->fetch();
+        
+        if (!$user) {
+            return null;
+        }
+        
+        return new User(
+            $user['id'],
+            $user['name'],
+            $user['email'],
+            $user['created_at']
+        );
+    }
+
+    public function save()
+    {
+        $db = self::getDB()->getConnection();
+        
+        if ($this->id) {
+            $stmt = $db->prepare(
+                'UPDATE users SET name = :name, email = :email WHERE id = :id'
+            );
+            $stmt->execute([
+                'name' => $this->name,
+                'email' => $this->email,
+                'id' => $this->id
+            ]);
+        } else {
+            $stmt = $db->prepare(
+                'INSERT INTO users (name, email, created_at) VALUES (:name, :email, :created_at)'
+            );
+            $stmt->execute([
+                'name' => $this->name,
+                'email' => $this->email,
+                'created_at' => date('Y-m-d H:i:s')
+            ]);
+            $this->id = $db->lastInsertId();
+        }
+    }
+
+    public function delete()
+    {
+        $stmt = self::getDB()->getConnection()->prepare(
+            'DELETE FROM users WHERE id = :id'
+        );
+        $stmt->execute(['id' => $this->id]);
+    }
+}
+```
+</CodeGroup>
+
+## Database interaction patterns
+
+<Accordion title="Using prepared statements">
+  For better security, use prepared statements instead of direct query concatenation:
+  
+  ```php
+  public static function find($id)
+  {
+      $stmt = self::getDB()->getConnection()->prepare(
+          'SELECT * FROM tasks WHERE id = :id'
+      );
+      $stmt->execute(['id' => $id]);
+      $task = $stmt->fetch();
+      
+      if (!$task) {
+          return null;
+      }
+      
+      return new Task($task['id'], $task['description']);
+  }
+  
+  public function save()
+  {
+      $db = self::getDB()->getConnection();
+      
+      if ($this->id) {
+          $stmt = $db->prepare(
+              'UPDATE tasks SET description = :description WHERE id = :id'
+          );
+          $stmt->execute([
+              'description' => $this->description,
+              'id' => $this->id
+          ]);
+      } else {
+          $stmt = $db->prepare(
+              'INSERT INTO tasks (description) VALUES (:description)'
+          );
+          $stmt->execute(['description' => $this->description]);
+          $this->id = $db->lastInsertId();
+      }
+  }
+  ```
+</Accordion>
+
+<Accordion title="Custom query methods">
+  Add custom static methods for specific queries:
+  
+  ```php
+  public static function findByStatus($status)
+  {
+      $stmt = self::getDB()->getConnection()->prepare(
+          'SELECT * FROM tasks WHERE status = :status'
+      );
+      $stmt->execute(['status' => $status]);
+      $tasks = $stmt->fetchAll();
+      
+      return array_map(function ($task) {
+          return new Task($task['id'], $task['description']);
+      }, $tasks);
+  }
+  
+  public static function search($query)
+  {
+      $stmt = self::getDB()->getConnection()->prepare(
+          'SELECT * FROM tasks WHERE description LIKE :query'
+      );
+      $stmt->execute(['query' => '%' . $query . '%']);
+      $tasks = $stmt->fetchAll();
+      
+      return array_map(function ($task) {
+          return new Task($task['id'], $task['description']);
+      }, $tasks);
+  }
+  ```
+</Accordion>
+
+<Accordion title="Relationships">
+  Implement relationships between models:
+  
+  ```php
+  class Task
+  {
+      public $id;
+      public $description;
+      public $user_id;
+      
+      // Get the user who owns this task
+      public function user()
+      {
+          return User::find($this->user_id);
+      }
+  }
+  
+  class User
+  {
+      public $id;
+      public $name;
+      
+      // Get all tasks for this user
+      public function tasks()
+      {
+          $stmt = self::getDB()->getConnection()->prepare(
+              'SELECT * FROM tasks WHERE user_id = :user_id'
+          );
+          $stmt->execute(['user_id' => $this->id]);
+          $tasks = $stmt->fetchAll();
+          
+          return array_map(function ($task) {
+              return new Task(
+                  $task['id'],
+                  $task['description'],
+                  $task['user_id']
+              );
+          }, $tasks);
+      }
+  }
+  ```
+</Accordion>
+
+## Best practices
+
+- Always use prepared statements for user input to prevent SQL injection
+- Keep business logic in models, not controllers
+- Add custom methods for common queries
+- Return null from `find()` methods when records aren't found
+- Update the model's ID property after inserting new records
+- Use transactions for operations that modify multiple records
+- Consider adding validation methods to ensure data integrity
+
+## Related
+
+- [Database](/api/database) - Learn about database connection management
+- [Controller](/api/controller) - Learn how controllers use models
+- [Router](/api/router) - Learn about routing requests
